@@ -183,9 +183,86 @@ public class LevelView
         Sfx.Tone(350 + (float)((v - p.min) / (p.max - p.min)) * 500, 500, 0.05f);
     }
 
+    // Optional numeric controls share the same value and win condition as gestures.
+    string entry;
+    bool manual;
+    double[] Choices => Cur.gizmo is Choose pick ? pick.values :
+                        Cur.gizmo is Bubbles bubbles ? bubbles.values : null;
+    bool CanEdit => !Running && !Cur.solved && !Complete && !insideActive && !Diving && diveIn < 0;
+    bool ValidNumber(double v)
+    {
+        var p = Cur.p;
+        if (Choices is double[] values) return System.Array.IndexOf(values, v) >= 0;
+        if (v < p.min || v > p.max) return false;
+        double i = (v - p.min) / p.step;
+        return System.Math.Abs(i - System.Math.Round(i)) < 1e-6;
+    }
+    bool ReadNumber(out double v)
+    {
+        v = Cur.value;
+        if (entry == null) return ValidNumber(v);
+        return double.TryParse(entry, NumberStyles.AllowDecimalPoint, Ru, out v) && ValidNumber(v);
+    }
+    void EditNumber(string input)
+    {
+        foreach (char ch in input)
+        {
+            if (ch == '\b')
+            {
+                entry ??= N(Cur.value);
+                if (entry.Length > 0) entry = entry.Substring(0, entry.Length - 1);
+            }
+            else if (ch == ',' || ch == '.')
+            {
+                if (string.IsNullOrEmpty(entry)) entry = "0";
+                if (!entry.Contains(",")) entry += ",";
+            }
+            else if (ch >= '0' && ch <= '9' && (entry == null || entry.Length < 9)) entry += ch;
+            else continue;
+            manual = true;
+            Cur.gizmo.Reset();
+        }
+        if (entry != null && ReadNumber(out double v)) SetValue(v);
+    }
+    void StepNumber(int direction)
+    {
+        manual = true;
+        entry = null;
+        Cur.gizmo.Reset();
+        if (Choices is double[] choices)
+        {
+            int i = System.Array.BinarySearch(choices, Cur.value);
+            i = i >= 0 ? i + direction : ~i + (direction < 0 ? -1 : 0);
+            SetValue(choices[Mathf.Clamp(i, 0, choices.Length - 1)]);
+        }
+        else SetValue(Cur.value + direction * Cur.p.step);
+    }
+    void EndEdit() { manual = false; entry = null; }
+    void InputBar(float w)
+    {
+        var p = Cur.p;
+        float x = w / 2 - 436;
+        Ui.Box(new Rect(x, 618, 872, 58), Ui.Card);
+        bool valid = ReadNumber(out _);
+        string range = Choices is double[] opts ? string.Join("  ·  ", System.Array.ConvertAll(opts, N))
+                      : $"{N(p.min)}–{N(p.max)}  ·  шаг {N(p.step)}";
+        GUI.Label(new Rect(x+12, 621, 315, 52), $"<b>{p.param}, {p.unit}</b>\n<size=15>{range}</size>", Ui.Center);
+        if (Ui.Btn(new Rect(x+335, 624, 48, 46), "−")) StepNumber(-1);
+        string label = entry == null ? N(Cur.value) : entry + "|";
+        if (!valid) label = "<color=#b02020>" + label + "</color>";
+        if (Ui.Btn(new Rect(x+389, 624, 130, 46), label, true, entry != null)) {
+            Cur.gizmo.Reset(); manual = true; entry = "";
+        }
+        if (Ui.Btn(new Rect(x+525, 624, 48, 46), "+")) StepNumber(1);
+        GUI.Label(new Rect(x+576, 622, 144, 50), valid ? "<size=16>Цифры или ↑ ↓</size>" :
+            entry == "" ? "<size=16>Введи число</size>" : "<size=15><color=#b02020>Проверь число</color></size>", Ui.Center);
+        if (Ui.Btn(new Rect(x+722, 624, 140, 46), "Пуск  Enter", valid, true)) Launch();
+    }
+
     public void Launch()
     {
-        if (Running || Cur.solved || Complete || insideActive || Diving) return;
+        if (!CanEdit || (manual && !ReadNumber(out _))) return;
+        EndEdit();
         run = 0; back = -1;
         say = "Смотри внимательно…";
         Sfx.Tone(180, 90, 0.15f);
@@ -250,7 +327,8 @@ public class LevelView
 
     public void Update(float dt)
     {
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace)) { game.section = s; game.Show(Game.Screen_.Section); return; }
+        if (Input.GetKeyDown(KeyCode.Escape) && manual) { EndEdit(); return; }
+        if (Input.GetKeyDown(KeyCode.Escape) || (!CanEdit && Input.GetKeyDown(KeyCode.Backspace))) { game.section = s; game.Show(Game.Screen_.Section); return; }
         if (Input.GetKeyDown(KeyCode.N)) notebook = !notebook;
         Models.Animate(teacher, Running || Time.time % 6 < 2);
 
@@ -277,16 +355,33 @@ public class LevelView
     void PageUpdate(float move, bool jump, float dt)
     {
         if (Input.GetKeyDown(KeyCode.H)) showHint = !showHint;
-        if (Cur.gizmo.needsButton && (Input.GetKeyDown(KeyCode.Return) || (Input.GetKeyDown(KeyCode.E) && Mathf.Abs(hero.pos.x - (Cur.c - 7.2f)) < 1.4f))) Launch();
-        if (!Running && !Cur.solved && !Complete && diveIn < 0)
+        if (CanEdit && !autopilot)
+        {
+            EditNumber(Input.inputString);
+            if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.KeypadPlus)) StepNumber(1);
+            if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.KeypadMinus)) StepNumber(-1);
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) ||
+                (Cur.gizmo.needsButton && Input.GetKeyDown(KeyCode.E) && Mathf.Abs(hero.pos.x - (Cur.c - 7.2f)) < 1.4f))
+            {
+                if (ReadNumber(out _)) Launch();
+                else manual = true;
+            }
+        }
+        if (CanEdit)
         {
             var m = fake ?? Mouse(Cur.c);
             var off = m.pos - Cur.buttonAt;
             var fo = m.pos - Cur.fixAt;
+            float scale = Mathf.Min(Screen.height / 720f, Screen.width / 1280f);
+            bool overBar = !fake.HasValue && (Screen.height - Input.mousePosition.y) / scale >= 618;
             if (Cur.button != null && m.down && Mathf.Abs(off.x) < .75f && Mathf.Abs(off.y) < .4f) Launch();
-            else if (Cur.fix != null && m.down && Mathf.Abs(fo.x) < .45f && Mathf.Abs(fo.y) < .4f) SetValue(Cur.value + Cur.gizmo.fix * Cur.p.step);
-            else
+            else if (Cur.fix != null && m.down && Mathf.Abs(fo.x) < .45f && Mathf.Abs(fo.y) < .4f) StepNumber(Cur.gizmo.fix);
+            else if (m.down && !overBar && Mathf.Abs(m.pos.x - (Cur.valueText.transform.position.x - Cur.c)) < 1.75f &&
+                     Mathf.Abs(m.pos.y - (Cur.valueText.transform.position.y - FloorY)) < .33f)
+            { Cur.gizmo.Reset(); manual = true; entry = ""; }
+            else if ((!overBar || Cur.gizmo.Live) && (!manual || m.down || m.scroll != 0))
             {
+                EndEdit();
                 double v = Cur.value;
                 bool go = Cur.gizmo.Tick(m, ref v, dt);
                 SetValue(v);
@@ -294,7 +389,7 @@ public class LevelView
             }
         }
         else Cur.gizmo.Reset();
-        if (Input.GetKeyDown(KeyCode.R)) { run = -1; Respawn(); say = "Попытка сброшена."; }
+        if (Input.GetKeyDown(KeyCode.R)) { EndEdit(); run = -1; Respawn(); say = "Попытка сброшена."; }
         if (Input.GetKeyDown(KeyCode.Q) && Learned) StartDive();
 
         if (Running)
@@ -455,7 +550,12 @@ public class LevelView
             if (Ui.Btn(new Rect(side + 30, 90, 200, 38), "Подсказка (H)")) showHint = !showHint;
 
             if (showHint) Ui.Box(new Rect(w - 420, 144, 406, 66), Ui.Dark, "<b>Как решать:</b> " + p.hint);
-            Say(w, say, Cur.gizmo.how);
+            if (CanEdit && (back <= 0 || manual))
+            {
+                InputBar(w);
+                Ui.Box(new Rect(196, 682, w - 392, 28), Ui.Dark, "<size=14>" + Cur.gizmo.how + "</size>");
+            }
+            else Say(w, say, Cur.gizmo.how);
         }
         if (toast > 0 && opened != null)
         {

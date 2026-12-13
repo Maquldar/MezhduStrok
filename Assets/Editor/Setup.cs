@@ -91,6 +91,9 @@ public static class Setup
             ("На рычаге сила 200 Н приложена на расстоянии 0,5 м от опоры. Какую силу надо приложить на расстоянии 2 м?", "F2", 50),
             ("Пружину жёсткостью 200 Н/м растянули на 5 см. Найдите силу упругости.", "F", 10),
             ("Велосипедист проехал 3 км за 10 минут. Найдите его скорость.", "v", 5),
+            ("Автомобиль движется со скоростью 20 м/с, тормозит 5 с и остановился. Какой путь он проедет за это время?", "s", 50),
+            ("Автомобиль движется со скоростью 20 м/с и тормозит до 10 м/с за 5 с. Какой путь он проедет за это время?", "s", 75),
+            ("Автомобиль со скоростью 20 м/с тормозит с замедлением 2 м/с² в течение 5 с. Какой путь он проедет?", "s", 75),
         };
         int bad = 0;
         foreach (var c in cases)
@@ -104,6 +107,9 @@ public static class Setup
                 Debug.Log($"SELFCHECK МАШИНА ОШИБКА: «{c.text}» найти {t.target}, получено {got}; дано " + string.Join(", ", t.given.ConvertAll(q => q.sym + "=" + q.si)));
             }
         }
+        var partial = Solver.Parse("Автомобиль движется со скоростью 20 м/с и равномерно тормозит 5 с. Какой путь он проедет за это время?");
+        if (partial.target != "s" || partial.AssumeZeroFinal || Solver.Solve(partial) != null)
+        { bad++; Debug.LogError("SELFCHECK торможение без конечной скорости или замедления"); }
         // каждый уровень аркады должен проходиться: выставляем верные величины и честно моделируем
         for (int kind = 0; kind < Arcade.Kinds; kind++)
             for (int level = 1; level <= 10; level++)
@@ -114,34 +120,44 @@ public static class Setup
                     for (int frame = 0; frame < 4000 && lab.running; frame++) { lab.Control(lab.AutoSpace, false, false); lab.AutoDrive(); lab.Tick(1f / 60); }
                     if (!lab.won) { bad++; Debug.Log($"SELFCHECK АРКАДА ОШИБКА {lab.title} уровень {level}: {lab.result} | {lab.task}"); break; }
                 }
-        Debug.Log($"SELFCHECK машина: задач {cases.Length}, ошибок {bad}");
+        Debug.Log($"SELFCHECK машина и аркада: задач {cases.Length + 1}, ошибок {bad}");
     }
 
     // Ответы каждой сцены задачника против ключа из личной копии книги (если она подготовлена).
     public static void CheckBook()
     {
         var path = System.IO.Path.Combine(Book.Folder, "problems.tsv");
-        if (!System.IO.File.Exists(path)) { Debug.Log("SELFCHECK книга не подготовлена, ответы не сверялись"); return; }
         var key = new System.Collections.Generic.Dictionary<string, string>();
-        foreach (var line in System.IO.File.ReadAllLines(path)) { var f = line.Split('\t'); key[f[0]] = f[2]; }
+        if (System.IO.File.Exists(path))
+            foreach (var line in System.IO.File.ReadAllLines(path)) { var f = line.Split('\t'); if (f.Length >= 3) key[f[0]] = f[2]; }
+        if (key.Count == 0) Debug.Log("SELFCHECK книга не подготовлена, ответы с ключом не сверялись");
+        bool Finite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
+        bool CheckScene(Scene2D sc)
+        {
+            for (int i = 0; i <= 10; i++)
+            {
+                double t = sc.T * i / 10;
+                if (sc.actors.Any(a => !Finite(a.x(t)) || !Finite(a.y(t))) || sc.bars.Any(b => !Finite(b.value(t)))) return false;
+            }
+            return sc.marks.All(mark => Finite(mark.a) && Finite(mark.b));
+        }
         int agree = 0, differ = 0;
         foreach (var s in Stories.All.Values)
         {
-            var lab = new StoryLab(s.title, s.vars, s.scene);
-            var scene = lab.Current;
-            foreach (var a in scene.actors)
-                for (int i = 0; i <= 10; i++)
-                    if (double.IsNaN(a.x(scene.T * i / 10)) || double.IsNaN(a.y(scene.T * i / 10))) Debug.Log("SELFCHECK сцена сломана " + s.id);
+            var lab = new StoryLab(s);
+            if (!CheckScene(lab.Current)) Debug.LogError("SELFCHECK сцена сломана " + s.id);
+            foreach (var q in s.steps)
+                if (q.value != 0 && Book.MatchesAnswer(-q.value, q.value)) Debug.LogError("SELFCHECK принят неверный знак " + s.id);
             // крайние положения ползунков не должны ломать сцену
             for (int i = 0; i < lab.vars.Count; i++)
                 foreach (var end in new[] { lab.vars[i].min, lab.vars[i].max })
                 {
                     double keep = lab.vars[i].v; lab.vars[i].v = end;
-                    try { var sc = lab.Current; foreach (var a in sc.actors) { a.x(sc.T / 2); a.y(sc.T / 2); } foreach (var b in sc.bars) b.value(sc.T / 2); }
-                    catch (System.Exception e) { Debug.Log($"SELFCHECK сцена падает {s.id}: {e.Message}"); }
+                    try { if (!CheckScene(lab.Current)) Debug.LogError($"SELFCHECK сцена {s.id}, параметр {i}, граница {end}"); }
+                    catch (System.Exception e) { Debug.LogError($"SELFCHECK сцена падает {s.id}: {e.Message}"); }
                     lab.vars[i].v = keep;
                 }
-            key.TryGetValue(s.id, out var answer);
+            if (!key.TryGetValue(s.id, out var answer)) continue;
             var numbers = new System.Collections.Generic.List<double>();
             foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(answer ?? "", @"\d+(?:[.,]\d+)?"))
                 numbers.Add(double.Parse(m.Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture));
@@ -158,14 +174,14 @@ public static class Setup
         foreach (var s in Stories.All.Values)
             for (int seed = 0; seed < 30; seed++)
             {
-                var lab = new StoryLab(s.title, s.vars, s.scene);
+                var lab = new StoryLab(s);
                 var m = Book.MakeMission(s, lab, new System.Random(seed));
                 if (m == null) { if (seed == 0) { none++; Debug.Log("SELFCHECK нет испытания " + s.id); } break; }
                 missions++;
                 // выставленный верно ответ должен давать цель
                 var v = System.Array.ConvertAll(s.vars, x => x.v); v[m.var] = m.answer;
                 double got = s.steps[m.step].f(v);
-                if (System.Math.Abs(got - m.target) > System.Math.Max(.006, System.Math.Abs(m.target) * .03)) { broken++; Debug.Log($"SELFCHECK испытание сломано {s.id}"); }
+                if (!Finite(got) || !CheckScene(s.scene(v)) || System.Math.Abs(got - m.target) > System.Math.Max(.006, System.Math.Abs(m.target) * .03)) { broken++; Debug.LogError($"SELFCHECK испытание сломано {s.id}"); }
             }
         Debug.Log($"SELFCHECK испытания: создано {missions}, задач без испытания {none}, сломано {broken}");
         Debug.Log($"SELFCHECK задачник: сцен {Stories.All.Count}, ответов совпало {agree}, не совпало {differ}");

@@ -31,7 +31,8 @@ public class Task
 {
     public string text, target;
     public List<Given> given = new List<Given>();
-    public bool fall, brake, rest, accel, lever;
+    public bool fall, brake, stops, rest, accel, lever;
+    public bool AssumeZeroFinal => stops && !given.Any(q => q.sym == "v");
     public double g = 10;
 
     public bool Uniform => !accel;
@@ -99,7 +100,10 @@ public static class Solver
         t.given = t.given.OrderBy(x => x.at).ToList();
 
         t.fall = Has(s, @"пада|свободн\w* паден|уронил|роня|сбросил|fall|drop");
-        t.brake = Has(s, @"тормоз|останов|замедл|brak|stops?\b|comes? to rest|decelerat|slows? down");
+        // Торможение задаёт направление ускорения, но само по себе не означает остановку.
+        t.stops = Has(s, @"\b(?:до\s+(?:полной\s+)?остановки|останови(?:тся|ться|лся|лась|лось|лись)|остановятся|останавлива(?:ется|ются|лся|лась|лись)|stops|stopped|(?:comes?|came)\s+to\s+rest|to\s+(?:a\s+)?(?:full\s+)?stop)\b")
+            && !Has(s, @"\b(?:не\s+(?:полностью\s+)?останов|не\s+останавлива|без\s+останов|not\s+stop|without\s+stopping)");
+        t.brake = t.stops || Has(s, @"тормоз|замедл|brak|decelerat|slows? down");
         t.rest = Has(s, @"из состояния покоя|с места|из покоя|без начальной скорости|from rest|starts? at rest");
         t.lever = Has(s, @"рычаг|качел|плеч|lever|seesaw|pivot|fulcrum");
         t.accel = t.fall || t.brake || t.rest || t.given.Any(x => x.dim == "acc") || Has(s, @"ускор|разгон|разгоня|accelerat|speeds? up");
@@ -122,8 +126,9 @@ public static class Solver
             switch (q.dim)
             {
                 case "speed":
-                    if (Has(clause, @"начальн|initial|со скоростью.*(тормоз)")) q.sym = "v0";
-                    else if (Has(clause, @"конечн|final|до скорости|to (a )?(speed|velocity)|reach|достиг")) q.sym = "v";
+                    if (Has(clause, @"конечн|final|до скорости|to (a )?(speed|velocity)|reach|достиг") ||
+                        (t.brake && Has(clause, @"\b(?:до|to)\s*$"))) q.sym = "v";
+                    else if (Has(clause, @"начальн|initial") && speeds == 1) q.sym = "v0";
                     else if (speeds > 1) q.sym = q == t.given.First(x => x.dim == "speed") ? "v0" : "v";
                     else q.sym = t.brake ? "v0" : t.rest || t.fall ? "v" : t.accel ? "v0" : "v";
                     break;
@@ -216,7 +221,7 @@ public static class Solver
         foreach (var q in t.given) if (!known.ContainsKey(q.sym)) known[q.sym] = q.si;
         if (known.ContainsKey(t.target)) return null;
         if ((t.rest || t.fall) && !known.ContainsKey("v0")) known["v0"] = 0;
-        if (t.brake && !known.ContainsKey("v")) known["v"] = 0;
+        if (t.AssumeZeroFinal) known["v"] = 0;
 
         var from = new Dictionary<string, Step>();
         bool moved = true;
@@ -253,6 +258,7 @@ public static class Solver
         var d = new Dictionary<string, double> { { "g", t.g } };
         foreach (var q in t.given) d[q.sym] = q.si;
         if (t.rest || t.fall) { if (!d.ContainsKey("v0")) d["v0"] = 0; }
+        if (t.AssumeZeroFinal) d["v"] = 0;
         foreach (var p in path) d[p.rule.target] = p.value;
         return d;
     }

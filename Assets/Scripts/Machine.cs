@@ -27,7 +27,7 @@ public static class Machine
     };
 
     public static void Open() { page = 0; note = ""; Book.Close(); }
-    static string wanted = "";
+    static string wanted = "21";
 
     static string SavedList => PlayerPrefs.GetString("book", "");
     static List<(string n, string t)> Saved() => SavedList.Split(new[] { '\u001e' }, StringSplitOptions.RemoveEmptyEntries)
@@ -59,6 +59,8 @@ public static class Machine
         if (path == null)
         {
             note = task.given.Any(q => q.sym == task.target) ? "Эта величина уже дана. Выбери другое «Найти»."
+                : task.brake && !task.stops && task.target == "s" && !task.given.Any(q => q.sym == "v" || q.sym == "a")
+                ? "Недостаточно данных. Укажи конечную скорость, замедление или уточни, что тело остановилось."
                 : "Из такого «дано» пути нет. Проверь буквы: щёлкай по карточкам. Задачи с двумя телами, углами и кругами машина пока не умеет.";
             Sfx.Tone(200, 90, .3f);
             return;
@@ -175,11 +177,13 @@ public static class Machine
         GUI.Label(new Rect(mid - 588, 574, 200, 30), "<b>Задачник Zambak:</b>", Ui.White);
         GUI.Label(new Rect(mid - 384, 574, 70, 30), "глава", Ui.White);
         for (int c = 1; c <= 9; c++)
-            if (Ui.Btn(new Rect(mid - 310 + (c - 1) * 46, 566, 42, 42), c.ToString(), true, Book.chapter == c)) Book.chapter = c;
+            if (Ui.Btn(new Rect(mid - 310 + (c - 1) * 46, 566, 42, 42), c.ToString(), true, Book.chapter == c))
+            { Book.Close(); Book.chapter = c; note = ""; wanted = Book.FirstAvailable(c); }
         GUI.Label(new Rect(mid + 112, 574, 90, 30), "задача №", Ui.White);
         wanted = GUI.TextField(new Rect(mid + 206, 568, 90, 38), wanted, 3, Paper(24, TextAnchor.MiddleCenter));
-        if (Ui.Btn(new Rect(mid + 310, 566, 200, 42), "Открыть ▶", true, true) && int.TryParse(wanted.Trim(), out _)) Book.Open(Book.chapter, wanted);
+        if (Ui.Btn(new Rect(mid + 310, 566, 200, 42), "Открыть ▶", true, true)) Book.Open(Book.chapter, wanted);
         var said = Book.Note != "" ? Book.Note : note;
+        if (string.IsNullOrEmpty(said)) said = Book.Options(Book.chapter);
         if (said != "") Ui.Box(new Rect(mid - 500, 622, 1000, 42), Ui.Dark, $"<size=15>{said}</size>");
         return Ui.Btn(new Rect(16, 668, 230, 40), "← В зал артефактов");
     }
@@ -196,7 +200,7 @@ public static class Machine
             if (Ui.Btn(r, $"<size=26>{info.sym} = {Solver.N(q.si)} {info.unit}</size>\n<size=14>{info.name} · в тексте: {q.raw}</size>"))
                 q.sym = roles[(Array.IndexOf(roles, q.sym) + 1) % roles.Length];
         }
-        string extra = $"g = {Solver.N(task.g)} м/с²" + (task.rest || task.fall ? "   ·   v₀ = 0" : "") + (task.brake ? "   ·   v = 0 (остановка)" : "");
+        string extra = $"g = {Solver.N(task.g)} м/с²" + ((task.rest || task.fall) && !task.given.Any(q => q.sym == "v0") ? "   ·   v₀ = 0" : "") + (task.AssumeZeroFinal ? "   ·   v = 0 (остановка)" : "");
         GUI.Label(new Rect(0, 442, mid * 2, 26), "Из слов задачи: " + extra, Ui.White);
         GUI.Label(new Rect(0, 478, mid * 2, 28), "<b>Что найти?</b>", Ui.White);
         var targets = new[] { "s", "t", "v", "v0", "a", "F", "m", "h", "Ftr", "mu", "A", "P", "Ek", "Ep", "p", "k", "x", "rho", "V", "Fa", "F2", "l2", "W" };
