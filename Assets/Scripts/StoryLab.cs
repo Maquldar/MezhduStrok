@@ -45,14 +45,16 @@ public class StoryLab : Lab
     public const double Seconds = 3;
     readonly Func<double[], Scene2D> make;
 
-    public StoryLab(string name, (string name, string unit, double v)[] values, Func<double[], Scene2D> scene)
+    public StoryLab(Stories.Story story)
     {
-        title = name; make = scene;
-        foreach (var x in values)
+        title = story.title; make = story.scene;
+        foreach (var x in story.vars)
         {
             double step = x.v == 0 ? 1 : Math.Pow(10, Math.Floor(Math.Log10(Math.Abs(x.v))) - 1);
             Add(x.name, x.unit, x.v, x.v > 0 ? step : Math.Min(0, x.v * 2), Math.Max(Math.Abs(x.v) * 2, 1), step);
         }
+        // При любой комбинации ползунков общая масса должна оставаться больше массы части.
+        if (story.id == "7.66") vars[0].min = vars[1].max + vars[0].step;
     }
 
     public Scene2D Current

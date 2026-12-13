@@ -84,7 +84,7 @@ public class Explain
             case View.Formula: Formula(a, k, story.steps[p.step]); break;
             case View.Result:
                 for (int i = 0; i < story.steps.Length; i++)
-                    if (k > i * .5f) Text(a.center.x, a.y + 40 + i * 48, $"✓ {story.steps[i].ask}  <b>{Num(story.steps[i].value)} {story.steps[i].unit}</b>", Art.Ink, 18, a.width);
+                    if (k > i * .5f) Text(a.center.x, a.y + 40 + i * 48, $"✓ {story.steps[i].ask}  <b>{Num(story.steps[i].f(values))} {story.steps[i].unit}</b>", Art.Ink, 18, a.width);
                 if (k > story.steps.Length * .5f) Text(a.center.x, a.yMax - 40, "Главная мысль: " + story.idea, Art.Red, 18, a.width);
                 break;
         }
@@ -162,7 +162,7 @@ public class Explain
         float Grow(float from) => Mathf.Clamp01((k - from) * 1.6f);
         if (story.id == "4.23")
         {
-            double f2 = q.value;
+            double f2 = q.f(values);
             float s = 120f / (float)Math.Max(values[2], f2);
             Arrow(cx, cy, (float)values[2] * s * Grow(.3f), 0, Art.Ink);
             Arrow(cx, cy, 0, -(float)f2 * s * Grow(1.3f), Sc.Green);
@@ -266,6 +266,6 @@ public class Explain
             for (int i = 0; i < story.vars.Length; i++) list += $"{story.vars[i].name} = <b>{Num(values[i])}</b> {story.vars[i].unit}     ";
             Text(a.center.x, a.y + 188, "подставляем:  " + list, Art.Ink, 16, a.width);
         }
-        if (k > 3f) Text(a.center.x, a.y + 250, $"<b>= {Num(q.value)} {q.unit}</b>", Art.Red, 34, a.width);
+        if (k > 3f) Text(a.center.x, a.y + 250, $"<b>= {Num(q.f(values))} {q.unit}</b>", Art.Red, 34, a.width);
     }
 }

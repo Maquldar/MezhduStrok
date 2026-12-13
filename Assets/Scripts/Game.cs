@@ -177,13 +177,14 @@ public class Game : MonoBehaviour
     void MapGui(float w)
     {
         GUI.Label(new Rect(0, 6, w, 60), "КАРТА КНИГИ", Ui.Title);
-        GUI.Label(new Rect(0, 60, w, 28), "Из сердца книги расходятся 8 дорог — 8 тем. Решай задачи, и дорога загорается до самого артефакта.", Ui.White);
+        GUI.Label(new Rect(0, 60, w, 28), "На каждой дороге 12 огней. За три уровня ты получишь 6, за звёзды ещё 5, за теорию 1.", Ui.White);
         float k = Mathf.Min(Screen.height / 720f, Screen.width / 1280f);
         for (int i = 0; i < 8; i++)
         {
             var p = cam.WorldToScreenPoint(Node(i) + (i == 0 ? new Vector3(2.1f, 0.25f, 0) : new Vector3(0, -0.95f, 0)));
             var r = new Rect(p.x / k - 105, (Screen.height - p.y) / k, 210, 44);
-            if (Ui.Btn(r, $"{Levels.All[i].name}\n<size=13>пройдено {Mathf.RoundToInt(Fill(i) * 100)}%</size>", true, Earned(i))) { section = i; Show(Screen_.Section); return; }
+            int levels = (Done(i, 0) ? 1 : 0) + (Done(i, 1) ? 1 : 0) + (Done(i, 2) ? 1 : 0);
+            if (Ui.Btn(r, $"{Levels.All[i].name}\n<size=13>Уровни {levels}/3 · Огни {Mathf.RoundToInt(Fill(i) * Stones)}/{Stones}</size>", true, Earned(i))) { section = i; Show(Screen_.Section); return; }
         }
         var c = cam.WorldToScreenPoint(Heart);
         GUI.Label(new Rect(c.x / k - 100, (Screen.height - c.y) / k - 14, 200, 28), $"<size=22><b><color=#2b1a10>{Mathf.RoundToInt(BookFill() * 100)}%</color></b></size>", Ui.Center);

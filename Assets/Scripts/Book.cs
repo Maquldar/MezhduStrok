@@ -142,17 +142,44 @@ public static class Book
     public static void Close() { Active = false; note = ""; show = null; }
     public static string Note => Active ? "" : note;
 
+    static readonly Dictionary<int,int[]> chapterNumbers = new Dictionary<int,int[]>();
+    static int[] Available(int ch)
+    {
+        if (chapterNumbers.TryGetValue(ch, out var list)) return list;
+        var prefix = ch.ToString(CultureInfo.InvariantCulture) + ".";
+        return chapterNumbers[ch] = Stories.All.Keys.Concat(Load().Keys)
+            .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(k => int.TryParse(k.Substring(prefix.Length), out int n) ? n : 0)
+            .Where(n => n > 0).Distinct().OrderBy(n => n).ToArray();
+    }
+    public static string FirstAvailable(int ch)
+    {
+        var list = Available(ch);
+        return list.Length == 0 ? "" : list[0].ToString();
+    }
+    public static string Options(int ch)
+    {
+        var list = Available(ch);
+        return list.Length == 0 ? "Нет задач в этой главе. Встроенные опыты есть в главах 2, 4, 6 и 7."
+            : "Доступны номера  " + string.Join(", ", list.Take(25)) + (list.Length > 25 ? " …" : "");
+    }
+
     public static bool Open(int ch, string num)
     {
-        num = num.Trim();
+        if (ch < 1 || ch > 9 || !int.TryParse(num, out var parsed) || parsed < 1)
+        { note = "Введи номер задачи."; return false; }
+        num = parsed.ToString(CultureInfo.InvariantCulture);
         var id = ch + "." + num;
-        Load().TryGetValue(id, out item);
-        Stories.All.TryGetValue(id, out card);
-        if (item == null && card == null)
+        // A missing number must not invalidate the currently open lab.
+        Load().TryGetValue(id, out var nextItem);
+        Stories.All.TryGetValue(id, out var nextCard);
+        if (nextItem == null && nextCard == null)
         {
-            note = Load().Count == 0 ? "Книга ещё не подготовлена: запусти Tools/import_book.sh со своим PDF." : $"Задачи {id} нет среди распознанных.";
+            note = Options(ch);
             return false;
         }
+        item = nextItem;
+        card = nextCard;
         chapter = ch; number = num;
         // Если номер над рисунком не распознался, задача лежит на картинке предыдущей.
         var image = id;
@@ -195,16 +222,18 @@ public static class Book
             }).ToList();
     }
 
-    static double[] Numbers(string s) => Number.Matches(Regex.Replace(s, @"·10\^\d", "")).Cast<Match>().Select(m => double.Parse(m.Value.Replace(',', '.'), CultureInfo.InvariantCulture)).ToArray();
-    static bool Close(double a, double b) => Math.Abs(Math.Abs(a) - Math.Abs(b)) <= Math.Max(.006, Math.Abs(b) * .02);
+    static double[] Numbers(string s) => Number.Matches(Regex.Replace(s.Replace('−', '-'), @"·10\^\d", "")).Cast<Match>().Select(m => double.Parse(m.Value.Replace(',', '.'), CultureInfo.InvariantCulture)).ToArray();
+    public static bool MatchesAnswer(double a, double b) =>
+        Ok(a) && Ok(b) && (b == 0 || Math.Sign(a) == Math.Sign(b)) &&
+        Math.Abs(a - b) <= Math.Max(.006, Math.Abs(b) * .02);
     static bool Right(string typed)
     {
         var mine = Numbers(typed);
-        if (card != null) return mine.Length > 0 && (Close(mine[0], card.steps[step].value) || Close(mine[0], card.steps[step].alt));
+        if (card != null) return mine.Length > 0 && (MatchesAnswer(mine[0], card.steps[step].value) || MatchesAnswer(mine[0], card.steps[step].alt));
         var key = Numbers(parts[step].raw);
         if (key.Length == 0) return false;
         // в ответе несколько чисел (например, две скорости) — нужны все
-        return key.All(k => mine.Any(m => Close(m, k)));
+        return key.All(k => mine.Any(m => MatchesAnswer(m, k)));
     }
 
     public static void Answer(string typed)
@@ -215,7 +244,9 @@ public static class Book
             wrong++; mistakes++;
             var first = card != null ? card.steps[step].value : Numbers(parts[step].raw).DefaultIfEmpty(double.NaN).First();
             var mine = Numbers(typed);
-            note = mine.Length == 0 ? "Напиши число." : double.IsNaN(first) ? "Здесь ответ словами: реши и открой ответ." : Math.Abs(mine[0]) > Math.Abs(first) ? "Многовато. Убавь." : "Маловато. Добавь.";
+            note = mine.Length == 0 ? "Напиши число." : double.IsNaN(first) ? "Здесь ответ словами: реши и открой ответ."
+                : first * mine[0] < 0 ? "Проверь знак ответа. Для смены знака нажми ± или введи минус."
+                : mine[0] > first ? "Многовато. Убавь." : "Маловато. Добавь.";
             if (card != null && wrong >= 2) note += " Нажми «Объясни показом».";
             Sfx.Tone(200, 90, .3f);
             return;
@@ -257,7 +288,7 @@ public static class Book
     public static Lab Sandbox => lab;
 
     // Опыт собирается только сейчас, когда задачу открыли, — и только если для неё написана своя сцена.
-    static Lab Build() => card == null ? null : new StoryLab(card.title, card.vars, card.scene);
+    static Lab Build() => card == null ? null : new StoryLab(card);
 
     // Формулы темы — общее объяснение для задач, к которым нет отдельного разбора.
     static readonly string[] Topic =
@@ -288,7 +319,14 @@ public static class Book
             GUI.DrawTexture(new Rect(234 - picture.width * k / 2, 76, picture.width * k, picture.height * k), picture);
             GUI.Label(new Rect(14, 632, 440, 20), $"из твоей книги, стр. {item?.page}", Ui.Center);
         }
-        else GUI.Label(new Rect(34, 90, 400, 500), "Картинки задачи нет: подготовь книгу командой Tools/import_book.sh.\nРазбор справа работает и без неё — открой задачу в бумажной книге.", Ui.Center);
+        else if (card != null)
+        {
+            string given = string.Join("\n", card.vars.Select(v => $"{v.name} = {Lab.N(v.v)} {v.unit}"));
+            string questions = string.Join("\n", card.steps.Select((q,i) => $"{i+1}. {q.ask}"));
+            GUI.Label(new Rect(34, 86, 400, 550), "<b>Дано</b>\n" + given + "\n\n<b>Найди</b>\n" + questions, Ui.Text);
+        }
+        else GUI.Label(new Rect(34, 90, 400, 500), string.IsNullOrWhiteSpace(item?.text)
+            ? "Открой условие в своей книге." : item.text, Ui.Text);
 
         float x = 470, width = w - x - 14;
         if (card != null) DrawCard(x, width);
@@ -296,8 +334,11 @@ public static class Book
 
         if (Ui.Btn(new Rect(14, 668, 200, 40), "← К задачнику")) Close();
         int n = int.TryParse(number, out var num) ? num : 1;
-        if (Ui.Btn(new Rect(w - 430, 668, 200, 40), "◀ предыдущая") && n > 1) Open(chapter, (n - 1).ToString());
-        if (Ui.Btn(new Rect(w - 214, 668, 200, 40), "следующая ▶")) Open(chapter, (n + 1).ToString());
+        var available = Available(chapter);
+        int index = Array.IndexOf(available, n);
+        bool prev = index > 0, next = index >= 0 && index + 1 < available.Length;
+        if (Ui.Btn(new Rect(w - 430, 668, 200, 40), "◀ предыдущая", prev)) Open(chapter, available[index - 1].ToString());
+        if (Ui.Btn(new Rect(w - 214, 668, 200, 40), "следующая ▶", next)) Open(chapter, available[index + 1].ToString());
     }
 
     // Задача со сценой: опыт сверху; снизу — прогноз (инструмент ответа), испытание или свободный опыт.
