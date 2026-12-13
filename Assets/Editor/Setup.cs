@@ -1,3 +1,4 @@
+using System.Linq;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -103,17 +104,74 @@ public static class Setup
                 Debug.Log($"SELFCHECK МАШИНА ОШИБКА: «{c.text}» найти {t.target}, получено {got}; дано " + string.Join(", ", t.given.ConvertAll(q => q.sym + "=" + q.si)));
             }
         }
-        for (int level = 1; level <= 10; level++)
-            for (int i = 0; i < 200; i++)
-            {
-                var p = Arcade.Make(level);
-                if (p.options.Length != 4 || System.Array.IndexOf(p.options, p.answer) < 0 || double.IsNaN(p.answer) || p.answer <= 0)
-                { bad++; Debug.Log($"SELFCHECK АРКАДА ОШИБКА уровень {level}: {p.text}"); break; }
-            }
+        // каждый уровень аркады должен проходиться: выставляем верные величины и честно моделируем
+        for (int kind = 0; kind < Arcade.Kinds; kind++)
+            for (int level = 1; level <= 10; level++)
+                for (int i = 0; i < 20; i++)
+                {
+                    var lab = Arcade.Make(kind, level);
+                    lab.Reset(); lab.Cheat(); lab.Launch();
+                    for (int frame = 0; frame < 4000 && lab.running; frame++) { lab.Control(lab.AutoSpace, false, false); lab.AutoDrive(); lab.Tick(1f / 60); }
+                    if (!lab.won) { bad++; Debug.Log($"SELFCHECK АРКАДА ОШИБКА {lab.title} уровень {level}: {lab.result} | {lab.task}"); break; }
+                }
         Debug.Log($"SELFCHECK машина: задач {cases.Length}, ошибок {bad}");
     }
 
-    public static void CheckAll() { SelfCheck(); CheckMachine(); }
+    // Ответы каждой сцены задачника против ключа из личной копии книги (если она подготовлена).
+    public static void CheckBook()
+    {
+        var path = System.IO.Path.Combine(Book.Folder, "problems.tsv");
+        if (!System.IO.File.Exists(path)) { Debug.Log("SELFCHECK книга не подготовлена, ответы не сверялись"); return; }
+        var key = new System.Collections.Generic.Dictionary<string, string>();
+        foreach (var line in System.IO.File.ReadAllLines(path)) { var f = line.Split('\t'); key[f[0]] = f[2]; }
+        int agree = 0, differ = 0;
+        foreach (var s in Stories.All.Values)
+        {
+            var lab = new StoryLab(s.title, s.vars, s.scene);
+            var scene = lab.Current;
+            foreach (var a in scene.actors)
+                for (int i = 0; i <= 10; i++)
+                    if (double.IsNaN(a.x(scene.T * i / 10)) || double.IsNaN(a.y(scene.T * i / 10))) Debug.Log("SELFCHECK сцена сломана " + s.id);
+            // крайние положения ползунков не должны ломать сцену
+            for (int i = 0; i < lab.vars.Count; i++)
+                foreach (var end in new[] { lab.vars[i].min, lab.vars[i].max })
+                {
+                    double keep = lab.vars[i].v; lab.vars[i].v = end;
+                    try { var sc = lab.Current; foreach (var a in sc.actors) { a.x(sc.T / 2); a.y(sc.T / 2); } foreach (var b in sc.bars) b.value(sc.T / 2); }
+                    catch (System.Exception e) { Debug.Log($"SELFCHECK сцена падает {s.id}: {e.Message}"); }
+                    lab.vars[i].v = keep;
+                }
+            key.TryGetValue(s.id, out var answer);
+            var numbers = new System.Collections.Generic.List<double>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(answer ?? "", @"\d+(?:[.,]\d+)?"))
+                numbers.Add(double.Parse(m.Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture));
+            foreach (var q in s.steps)
+            {
+                double v = System.Math.Abs(q.value);
+                // ключ может быть в других единицах: кДж, ×10⁵
+                bool ok = numbers.Exists(n => new[] { 1.0, 10, 100, 1000, 10000, 100000, .001 }.Any(k => System.Math.Abs(n * k - v) <= System.Math.Max(.006, v * .02)));
+                if (v == 0 && (answer ?? "").Contains("zero")) ok = true;
+                if (ok) agree++; else { differ++; Debug.Log($"SELFCHECK расхождение {s.id} «{q.ask}» у меня {q.value:0.###} | ключ: {answer}"); }
+            }
+        }
+        int missions = 0, none = 0, broken = 0;
+        foreach (var s in Stories.All.Values)
+            for (int seed = 0; seed < 30; seed++)
+            {
+                var lab = new StoryLab(s.title, s.vars, s.scene);
+                var m = Book.MakeMission(s, lab, new System.Random(seed));
+                if (m == null) { if (seed == 0) { none++; Debug.Log("SELFCHECK нет испытания " + s.id); } break; }
+                missions++;
+                // выставленный верно ответ должен давать цель
+                var v = System.Array.ConvertAll(s.vars, x => x.v); v[m.var] = m.answer;
+                double got = s.steps[m.step].f(v);
+                if (System.Math.Abs(got - m.target) > System.Math.Max(.006, System.Math.Abs(m.target) * .03)) { broken++; Debug.Log($"SELFCHECK испытание сломано {s.id}"); }
+            }
+        Debug.Log($"SELFCHECK испытания: создано {missions}, задач без испытания {none}, сломано {broken}");
+        Debug.Log($"SELFCHECK задачник: сцен {Stories.All.Count}, ответов совпало {agree}, не совпало {differ}");
+    }
+
+    public static void CheckAll() { SelfCheck(); CheckMachine(); CheckBook(); }
 
     public static void CreateAndCheck() { CreateScene(); SelfCheck(); }
 }

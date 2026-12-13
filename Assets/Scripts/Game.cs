@@ -3,7 +3,7 @@ using UnityEngine;
 // Экраны: заставка → зал артефактов → раздел → уровень → награда → финал.
 public class Game : MonoBehaviour
 {
-    public enum Screen_ { Intro, Menu, Section, Level, Artifact, Finale, Quests, Machine, Arcade }
+    public enum Screen_ { Intro, Menu, Section, Level, Artifact, Finale, Quests, Machine, Arcade, Map }
     public Screen_ screen;
     public LevelView level;
     public int section;
@@ -34,8 +34,10 @@ public class Game : MonoBehaviour
         cam.fieldOfView = 38;
         cam.transform.position = new Vector3(0, 0, -16);
         cam.transform.rotation = Quaternion.identity;
+        if (next == Screen_.Arcade) Arcade.Open();
         if (next == Screen_.Intro) BuildIntro();
         if (next == Screen_.Menu) BuildMenu();
+        if (next == Screen_.Map) BuildMap();
         if (next == Screen_.Section) { Backdrop(); show = Models.Artifact(root, section, new Vector3(-5.2f, 0.4f, 0), Earned(section)); show.localScale = Vector3.one * 2.6f; }
         if (next == Screen_.Artifact) BuildCeremony();
         if (next == Screen_.Finale) BuildFinale();
@@ -107,7 +109,85 @@ public class Game : MonoBehaviour
                 g.localPosition = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, -0.5f - i * 0.04f);
             }
         }
-        if (time > 5.8f || (time > 0.3f && (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))) Show(Screen_.Menu);
+        if (time > 5.8f || (time > 0.3f && (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))) Show(Screen_.Map);
+    }
+
+    // ---------- карта книги: сердце в центре и 8 дорог-тем ----------
+    const int Stones = 12;
+    static Vector3 Node(int i) { float a = (90 - i * 45) * Mathf.Deg2Rad; return new Vector3(Mathf.Cos(a) * 6.6f, Mathf.Sin(a) * 3.55f + 0.25f, 0); }
+    static Vector3 Heart => new Vector3(0, 0.25f, 0);
+
+    // Сколько пройдено в теме: уровни весят по 2, найденные звёзды и теория — по 1.
+    public static float Fill(int s)
+    {
+        int n = 0;
+        for (int l = 0; l < 3; l++) if (Done(s, l)) n += 2;
+        for (int i = 0; i < 5; i++) n += PlayerPrefs.GetInt($"bonus{s}_{i}");
+        n += Mathf.Min(1, PlayerPrefs.GetInt("learn" + s));
+        return n / 12f;
+    }
+    static float BookFill() { float f = 0; for (int i = 0; i < 8; i++) f += Fill(i); return f / 8; }
+
+    void BuildMap()
+    {
+        Backdrop();
+        var heart = Art.Group(root, "Heart", Heart);
+        Art.Ball(heart, Vector3.zero, 1.5f, Models.Gold);
+        Art.Ball(heart, new Vector3(0, 0, -0.5f), 0.8f, new Color(1f, .95f, .7f));
+        for (int k = 0; k < 10; k++) Art.Ball(heart, Vector3.zero, 0.16f, k % 2 == 0 ? Art.Red : Art.Paper).name = "Spark" + k;
+        for (int i = 0; i < 8; i++)
+        {
+            var end = Node(i); var dir = (end - Heart).normalized;
+            for (int k = 0; k < Stones; k++)
+            {
+                var p = Vector3.Lerp(Heart + dir * 1.15f, end - dir * 1.05f, k / (float)(Stones - 1));
+                Art.Ball(root, p + new Vector3(0, 0, 0.3f), 0.26f, Art.Line);
+                var lit = Art.Ball(root, p, 0.3f, Models.Gold); lit.name = $"Lit{i}_{k}"; lit.SetActive(false);
+            }
+            var a = Models.Artifact(root, i, end, Earned(i)); a.name = "Node" + i; a.localScale = Vector3.one * 0.8f;
+        }
+        Sfx.Tone(220, 660, .8f, .2f);
+    }
+
+    void MapUpdate()
+    {
+        var heart = root.Find("Heart");
+        heart.localScale = Vector3.one * (1 + Mathf.Sin(Time.time * 3) * 0.06f);
+        for (int k = 0; k < 10; k++)
+        {
+            float a = k * 0.63f + Time.time * 1.4f;
+            heart.Find("Spark" + k).localPosition = new Vector3(Mathf.Cos(a) * 1.15f, Mathf.Sin(a) * 1.15f * .7f, Mathf.Sin(a) * .5f);
+        }
+        // дороги заполняются по очереди — столько камней, сколько пройдено в теме
+        for (int i = 0; i < 8; i++)
+        {
+            int lit = Mathf.RoundToInt(Fill(i) * Stones), shown = Mathf.Clamp((int)((time - 0.4f - i * 0.12f) * 10), 0, lit);
+            for (int k = 0; k < Stones; k++)
+            {
+                var s = root.Find($"Lit{i}_{k}");
+                bool on = k < shown;
+                if (on && !s.gameObject.activeSelf && k == shown - 1) Sfx.Tone(500 + k * 40, 900 + k * 40, .05f, .05f);
+                s.gameObject.SetActive(on);
+                s.localScale = Vector3.one * 0.3f * (on ? 1 + Mathf.Sin(Time.time * 4 - k * .5f) * .15f : 1);
+            }
+            root.Find("Node" + i).localRotation = Quaternion.Euler(0, Mathf.Sin(Time.time * .8f + i) * 30, 0);
+        }
+    }
+
+    void MapGui(float w)
+    {
+        GUI.Label(new Rect(0, 6, w, 60), "КАРТА КНИГИ", Ui.Title);
+        GUI.Label(new Rect(0, 60, w, 28), "Из сердца книги расходятся 8 дорог — 8 тем. Решай задачи, и дорога загорается до самого артефакта.", Ui.White);
+        float k = Mathf.Min(Screen.height / 720f, Screen.width / 1280f);
+        for (int i = 0; i < 8; i++)
+        {
+            var p = cam.WorldToScreenPoint(Node(i) + (i == 0 ? new Vector3(2.1f, 0.25f, 0) : new Vector3(0, -0.95f, 0)));
+            var r = new Rect(p.x / k - 105, (Screen.height - p.y) / k, 210, 44);
+            if (Ui.Btn(r, $"{Levels.All[i].name}\n<size=13>пройдено {Mathf.RoundToInt(Fill(i) * 100)}%</size>", true, Earned(i))) { section = i; Show(Screen_.Section); return; }
+        }
+        var c = cam.WorldToScreenPoint(Heart);
+        GUI.Label(new Rect(c.x / k - 100, (Screen.height - c.y) / k - 14, 200, 28), $"<size=22><b><color=#2b1a10>{Mathf.RoundToInt(BookFill() * 100)}%</color></b></size>", Ui.Center);
+        if (Ui.Btn(new Rect(w / 2 - 160, 668, 320, 44), "В зал артефактов ▶", true, true)) Show(Screen_.Menu);
     }
 
     // ---------- зал артефактов ----------
@@ -156,7 +236,10 @@ public class Game : MonoBehaviour
     {
         time += Time.deltaTime;
         fade = Mathf.Max(0, fade - Time.deltaTime * 2.5f);
-        if (screen == Screen_.Intro) IntroUpdate();
+        if (screen == Screen_.Arcade) Arcade.Tick(Mathf.Min(Time.deltaTime, .05f));
+        else if (screen == Screen_.Machine) Book.Tick(Mathf.Min(Time.deltaTime, .05f));
+        else if (screen == Screen_.Intro) IntroUpdate();
+        else if (screen == Screen_.Map) MapUpdate();
         else if (screen == Screen_.Menu)
             for (int i = 0; i < 8; i++) root.Find("Slot" + i).localRotation = Quaternion.Euler(0, Mathf.Sin(Time.time * 0.8f + i) * 30, 0);
         else if (screen == Screen_.Section) show.localRotation = Quaternion.Euler(0, Mathf.Sin(Time.time) * 35, 0);
@@ -198,10 +281,11 @@ public class Game : MonoBehaviour
             GUI.Label(new Rect(0, 684, w, 30), "щелчок или пробел — пропустить", Ui.White);
         }
         else if (screen == Screen_.Menu) MenuGui(w);
+        else if (screen == Screen_.Map) MapGui(w);
         else if (screen == Screen_.Section) SectionGui(w);
         else if (screen == Screen_.Quests) { if (Quests.Draw(w)) Show(Screen_.Menu); }
         else if (screen == Screen_.Machine) { if (Machine.Draw(w)) Show(Screen_.Menu); }
-        else if (screen == Screen_.Arcade) { if (Arcade.Draw(w)) Show(Screen_.Menu); }
+        else if (screen == Screen_.Arcade) Arcade.Draw(w, () => Show(Screen_.Menu));
         else if (screen == Screen_.Artifact && time > 2.2f)
         {
             var s = Levels.All[section];
@@ -246,8 +330,9 @@ public class Game : MonoBehaviour
             else { PlayerPrefs.DeleteAll(); Show(Screen_.Intro); }
         }
         if (Ui.Btn(new Rect(w - 216, 668, 200, 40), "Заставка")) Show(Screen_.Intro);
+        if (Ui.Btn(new Rect(w - 216, 620, 200, 40), "Карта книги")) Show(Screen_.Map);
         if (Ui.Btn(new Rect(w - 256, 14, 240, 48), "Оживи задачу", true, true)) { Machine.Open(); Show(Screen_.Machine); return; }
-        if (Ui.Btn(new Rect(16, 14, 240, 48), "Аркада", true, true)) { Arcade.Open(); Show(Screen_.Arcade); return; }
+        if (Ui.Btn(new Rect(16, 14, 240, 48), "Аркада", true, true)) { Show(Screen_.Arcade); return; }
         if (Ui.Btn(new Rect(w - 256, 68, 240, 40), "Побочные квесты")) { Quests.Close(); Show(Screen_.Quests); return; }
         var next = Progress.Next;
         string goal = next == null ? "всё открыто" : $"ещё {next.need - Progress.Stars} ★ — {next.name}";

@@ -7,7 +7,7 @@ public static class Quests
     class Info { public string name, what; public int reward; }
     static readonly Info[] All =
     {
-        I("Яблоки Ньютона", "Поймай 15 яблок за 30 секунд. Кляксы отнимают два.", 6),
+        I("Голова Эйнштейна", "Яблоки падают с дерева. Подставь голову под 15 яблок за 30 секунд. Кляксы отнимают два.", 6),
         I("Пушка Галилея", "Пять выстрелов — три попадания.", 6),
         I("Блиц Учителя", "10 верных «правда / миф» за 45 секунд.", 6),
         I("Звездочёт", "Собери 10 звёзд, что висят в уровнях.", 5),
@@ -40,6 +40,7 @@ public static class Quests
     static bool charging, flying;
     static string note = "";
     static Vector2 basket, ball, speed, target;
+    static float bonk = -9;
     static readonly List<Vector3> drops = new List<Vector3>();    // x, y, скорость (минус — клякса)
     static readonly List<bool> blot = new List<bool>();
     static Texture2D dot;
@@ -108,37 +109,86 @@ public static class Quests
         return Ui.Btn(new Rect(16, 668, 230, 40), "← В зал артефактов");
     }
 
+    static readonly Color Leaf = new Color(.2f, .55f, .25f), LeafDark = new Color(.13f, .42f, .19f), Skin = new Color(1f, .84f, .7f), Hair = new Color(.96f, .96f, .96f);
+
+    // Дерево наверху: крона на всю ширину, ствол сбоку. Яблоки висят в кроне и срываются вниз.
+    static void Tree(float w)
+    {
+        Fill(new Rect(0, 690, w, 40), new Color(.25f, .55f, .2f));
+        Fill(new Rect(40, 120, 70, 580), Art.Wood);
+        for (int i = 0; i < 26; i++)
+        {
+            float x = 30 + i * (w - 60) / 25, y = 120 + (i * 37 % 5) * 14;
+            Disc(x, y, 130 + i * 53 % 50, i % 2 == 0 ? LeafDark : Leaf);
+        }
+        for (int i = 0; i < 18; i++) Disc(60 + i * (w - 120) / 17, 160 + (i * 29 % 4) * 12, 22, Art.Red);
+    }
+
+    // Эйнштейн: лохматые седые волосы, усы, костюм. Ловит яблоки макушкой.
+    static void Einstein(float x, float y)
+    {
+        float shake = Mathf.Max(0, bonk + .5f - Time.time) * 30 * Mathf.Sin(Time.time * 60);
+        x += shake;
+        Fill(new Rect(x - 70, y + 52, 140, 60), Art.Ink);
+        Fill(new Rect(x - 14, y + 46, 28, 24), Color.white);
+        float[,] tuft = { { -62, -8, 46 }, { -56, -38, 48 }, { -34, -62, 46 }, { -4, -72, 48 }, { 26, -66, 46 }, { 52, -44, 48 }, { 64, -12, 44 }, { -70, 18, 34 }, { 72, 18, 34 } };
+        for (int i = 0; i < tuft.GetLength(0); i++) Disc(x + tuft[i, 0], y + tuft[i, 1], tuft[i, 2], Hair);
+        Disc(x, y, 104, Skin);
+        Disc(x - 52, y + 4, 22, Skin); Disc(x + 52, y + 4, 22, Skin);
+        Fill(new Rect(x - 34, y - 18, 24, 5), Sc.Gray); Fill(new Rect(x + 10, y - 18, 24, 5), Sc.Gray);
+        bool hit = Time.time - bonk < .5f;
+        if (hit) { Fill(new Rect(x - 30, y - 6, 16, 4), Art.Ink); Fill(new Rect(x + 14, y - 6, 16, 4), Art.Ink); }
+        else { Disc(x - 22, y - 4, 12, Art.Ink); Disc(x + 22, y - 4, 12, Art.Ink); }
+        Disc(x, y + 10, 16, new Color(.95f, .7f, .58f));
+        for (int i = -2; i <= 2; i++) Disc(x + i * 11, y + 24, 22, Hair);
+        Fill(new Rect(x - 10, y + 36, 20, 4), Art.Red);
+        if (hit)
+        {
+            for (int i = 0; i < 5; i++) { float a = Time.time * 8 + i * 1.26f; Disc(x + Mathf.Cos(a) * 60, y - 70 + Mathf.Sin(a) * 14, 12, Art.Marker); }
+            GUI.Label(new Rect(x - 120, y - 150, 240, 40), "<size=26><b><color=#ffc71f>E = mc²!</color></b></size>", Ui.Center);
+        }
+    }
+
     static void Apples(float mid)
     {
+        float w = mid * 2;
         bool paint = Event.current.type == EventType.Repaint;
         if (paint && time > 0)
         {
             float dt = Mathf.Min(Time.deltaTime, .05f);
             time -= dt;
-            basket.x = Mathf.Clamp(Event.current.mousePosition.x, 60, mid * 2 - 60);
+            basket.x = Mathf.Clamp(Event.current.mousePosition.x, 160, w - 70);
             if ((next -= dt) <= 0)
             {
                 next = .5f;
-                drops.Add(new Vector3(Random.Range(80f, mid * 2 - 80), 90, 60));
+                drops.Add(new Vector3(Random.Range(180f, w - 80), 170, 0));
                 blot.Add(Random.value < .25f);
             }
             for (int i = drops.Count - 1; i >= 0; i--)
             {
                 var d = drops[i];
-                d.z += 380 * dt; d.y += d.z * dt; drops[i] = d;        // свободное падение
-                bool caught = d.y > 610 && d.y < 660 && Mathf.Abs(d.x - basket.x) < 70;
-                if (caught) { score = Mathf.Max(0, score + (blot[i] ? -2 : 1)); Sfx.Tone(blot[i] ? 180 : 700, blot[i] ? 90 : 1000, .12f); if (score >= 15) Complete(0); }
-                if (caught || d.y > 720) { drops.RemoveAt(i); blot.RemoveAt(i); }
+                d.z += 380 * dt; d.y += d.z * dt; drops[i] = d;        // свободное падение: скорость растёт равномерно
+                bool caught = d.y > 520 && d.y < 580 && Mathf.Abs(d.x - basket.x) < 66;
+                if (caught)
+                {
+                    score = Mathf.Max(0, score + (blot[i] ? -2 : 1));
+                    Sfx.Tone(blot[i] ? 180 : 700, blot[i] ? 90 : 1000, .12f);
+                    if (!blot[i]) bonk = Time.time;
+                    if (score >= 15) Complete(0);
+                }
+                if (caught || d.y > 700) { drops.RemoveAt(i); blot.RemoveAt(i); }
             }
         }
+        Tree(w);
         for (int i = 0; i < drops.Count; i++)
         {
             Disc(drops[i].x, drops[i].y, blot[i] ? 46 : 40, blot[i] ? Color.black : Art.Red);
-            if (!blot[i]) Fill(new Rect(drops[i].x - 2, drops[i].y - 28, 4, 12), Art.Wood);
+            if (!blot[i]) { Fill(new Rect(drops[i].x - 2, drops[i].y - 28, 4, 12), Art.Wood); Disc(drops[i].x + 9, drops[i].y - 24, 14, Leaf); }
         }
-        Fill(new Rect(basket.x - 70, 632, 140, 16), Art.Marker);
-        Fill(new Rect(basket.x - 56, 648, 112, 26), Art.Wood);
-        GUI.Label(new Rect(0, 130, mid * 2, 40), $"яблок: {score}    время: {Mathf.CeilToInt(Mathf.Max(0, time))}", Ui.White);
+        Einstein(basket.x, 600);
+        Fill(new Rect(w / 2 - 330, 46, 660, 70), new Color(0, 0, 0, .45f));
+        GUI.Label(new Rect(0, 50, w, 40), $"яблок на голове: {score}    время: {Mathf.CeilToInt(Mathf.Max(0, time))}", Ui.White);
+        GUI.Label(new Rect(0, 84, w, 30), "веди мышью · яблоко срывается с ветки и разгоняется: g одинаково для всех", Ui.White);
         if (time <= 0 && Ui.Btn(new Rect(mid - 110, 340, 220, 56), "Ещё раз", true, true)) Start(0);
     }
 

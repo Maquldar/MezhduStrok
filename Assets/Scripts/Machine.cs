@@ -26,7 +26,8 @@ public static class Machine
         "Мяч массой 500 г летит со скоростью 12 м/с. Найдите его кинетическую энергию.",
     };
 
-    public static void Open() { page = 0; note = ""; }
+    public static void Open() { page = 0; note = ""; Book.Close(); }
+    static string wanted = "";
 
     static string SavedList => PlayerPrefs.GetString("book", "");
     static List<(string n, string t)> Saved() => SavedList.Split(new[] { '\u001e' }, StringSplitOptions.RemoveEmptyEntries)
@@ -114,7 +115,7 @@ public static class Machine
     static void Fill(Rect r, Color c) { var old = GUI.color; GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = old; }
 
     static Texture2D white;
-    static GUIStyle Paper(int size, TextAnchor anchor)
+    public static GUIStyle Paper(int size, TextAnchor anchor)
     {
         if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
         var st = new GUIStyle(GUI.skin.textArea) { fontSize = size, alignment = anchor, wordWrap = true, padding = new RectOffset(8, 8, 4, 4) };
@@ -127,6 +128,7 @@ public static class Machine
     public static bool Draw(float w)
     {
         float mid = w / 2;
+        if (Book.Active) { Book.Draw(w); return false; }
         Fill(new Rect(0, 0, w, 900), Art.Deep);
         GUI.Label(new Rect(0, 8, w, 58), "ОЖИВИ ЗАДАЧУ", Ui.Title);
         if (page == 0) return Input(mid);
@@ -168,7 +170,17 @@ public static class Machine
             if (Ui.Btn(new Rect(0, i * 48, 320, 44), label)) Load(n, t);
         }
         GUI.EndScrollView();
-        if (note != "") Ui.Box(new Rect(mid - 500, 566, 1000, 54), Ui.Dark, note);
+        // задачник из своей книги: глава и номер
+        Ui.Box(new Rect(mid - 600, 556, 1200, 62), Ui.Dark);
+        GUI.Label(new Rect(mid - 588, 574, 200, 30), "<b>Задачник Zambak:</b>", Ui.White);
+        GUI.Label(new Rect(mid - 384, 574, 70, 30), "глава", Ui.White);
+        for (int c = 1; c <= 9; c++)
+            if (Ui.Btn(new Rect(mid - 310 + (c - 1) * 46, 566, 42, 42), c.ToString(), true, Book.chapter == c)) Book.chapter = c;
+        GUI.Label(new Rect(mid + 112, 574, 90, 30), "задача №", Ui.White);
+        wanted = GUI.TextField(new Rect(mid + 206, 568, 90, 38), wanted, 3, Paper(24, TextAnchor.MiddleCenter));
+        if (Ui.Btn(new Rect(mid + 310, 566, 200, 42), "Открыть ▶", true, true) && int.TryParse(wanted.Trim(), out _)) Book.Open(Book.chapter, wanted);
+        var said = Book.Note != "" ? Book.Note : note;
+        if (said != "") Ui.Box(new Rect(mid - 500, 622, 1000, 42), Ui.Dark, $"<size=15>{said}</size>");
         return Ui.Btn(new Rect(16, 668, 230, 40), "← В зал артефактов");
     }
 
