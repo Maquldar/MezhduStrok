@@ -1,7 +1,10 @@
+#if UNITY_WEBGL && !UNITY_EDITOR
+using PlayerPrefs = AtlasSave;
+#endif
 using UnityEngine;
 
 // Экраны: заставка → зал артефактов → раздел → уровень → награда → финал.
-public class Game : MonoBehaviour
+public partial class Game : MonoBehaviour
 {
     public enum Screen_ { Intro, Menu, Section, Level, Artifact, Finale, Quests, Machine, Arcade, Map }
     public Screen_ screen;
@@ -22,6 +25,12 @@ public class Game : MonoBehaviour
     {
         cam = Camera.main;
         cam.backgroundColor = new Color(0.05f, 0.06f, 0.15f);
+        if (AtlasSave.Connect())
+        {
+            AtlasSuspend();
+            AtlasSave.Notify("ready");
+            return;
+        }
         Sfx.Music();
         Show(Screen_.Intro);
     }
@@ -30,6 +39,7 @@ public class Game : MonoBehaviour
     {
         if (root != null) { root.gameObject.SetActive(false); Destroy(root.gameObject); }
         root = Art.Group(transform, next.ToString());
+        if (next != Screen_.Level) TrainLesson = null;
         screen = next; time = 0; fade = 1; confirmReset = false; showThings = false; level = null;
         cam.fieldOfView = 38;
         cam.transform.position = new Vector3(0, 0, -16);
@@ -45,6 +55,8 @@ public class Game : MonoBehaviour
 
     public void Play(int s, int l)
     {
+        if (s != 0 || l != 0) TrainLesson = null;
+        section = s;
         Show(Screen_.Level);
         section = s;
         level = new LevelView(this, root, cam, s, l);
@@ -54,6 +66,7 @@ public class Game : MonoBehaviour
     {
         PlayerPrefs.SetInt($"done{s}_{l}", 1);
         PlayerPrefs.Save();
+        AtlasSave.Notify("complete", s, l);
         if (l == 2 && first) { section = s; Show(Screen_.Artifact); }
     }
 
@@ -188,7 +201,7 @@ public class Game : MonoBehaviour
         }
         var c = cam.WorldToScreenPoint(Heart);
         GUI.Label(new Rect(c.x / k - 100, (Screen.height - c.y) / k - 14, 200, 28), $"<size=22><b><color=#2b1a10>{Mathf.RoundToInt(BookFill() * 100)}%</color></b></size>", Ui.Center);
-        if (Ui.Btn(new Rect(w / 2 - 160, 668, 320, 44), "В зал артефактов ▶", true, true)) Show(Screen_.Menu);
+        if (Ui.Btn(new Rect(w - 340, 663, 320, 44), "В зал артефактов ▶", true, true)) Show(Screen_.Menu);
     }
 
     // ---------- зал артефактов ----------
@@ -235,6 +248,7 @@ public class Game : MonoBehaviour
 
     void Update()
     {
+        if (atlasPaused) return;
         time += Time.deltaTime;
         fade = Mathf.Max(0, fade - Time.deltaTime * 2.5f);
         if (screen == Screen_.Arcade) Arcade.Tick(Mathf.Min(Time.deltaTime, .05f));
@@ -271,7 +285,7 @@ public class Game : MonoBehaviour
 
     void OnGUI()
     {
-        if (root == null) return;
+        if (atlasPaused || root == null) return;
         Ui.Begin(out float w);
         float mid = w / 2;
         if (screen == Screen_.Intro)
@@ -325,19 +339,21 @@ public class Game : MonoBehaviour
             string mark = Earned(i) ? "★ " + s.artifact : $"{s.artifact} · {done}/3";
             if (Ui.Btn(r, $"{i + 1}. {s.name}\n<size=14>{mark}</size>", true, Earned(i))) { section = i; Show(Screen_.Section); }
         }
-        if (Ui.Btn(new Rect(16, 668, 230, 40), confirmReset ? "Точно стереть всё?" : "Начать всё заново"))
+        string resetLabel = AtlasSave.Connected ? "Сбросить игру" : "Начать всё заново";
+        if (confirmReset) resetLabel = AtlasSave.Connected ? "Стереть игру класса?" : "Точно стереть всё?";
+        if (Ui.Btn(new Rect(16, 668, 250, 40), resetLabel))
         {
             if (!confirmReset) confirmReset = true;
-            else { PlayerPrefs.DeleteAll(); Show(Screen_.Intro); }
+            else { PlayerPrefs.DeleteAll(); Show(AtlasSave.Connected ? Screen_.Menu : Screen_.Intro); }
         }
-        if (Ui.Btn(new Rect(w - 216, 668, 200, 40), "Заставка")) Show(Screen_.Intro);
-        if (Ui.Btn(new Rect(w - 216, 620, 200, 40), "Карта книги")) Show(Screen_.Map);
+        if (!AtlasSave.Connected && Ui.Btn(new Rect(w - 216, 668, 200, 40), "Заставка")) Show(Screen_.Intro);
+        if (!AtlasSave.Connected && Ui.Btn(new Rect(16, 72, 200, 40), "Карта книги")) Show(Screen_.Map);
         if (Ui.Btn(new Rect(w - 256, 14, 240, 48), "Оживи задачу", true, true)) { Machine.Open(); Show(Screen_.Machine); return; }
         if (Ui.Btn(new Rect(16, 14, 240, 48), "Аркада", true, true)) { Show(Screen_.Arcade); return; }
         if (Ui.Btn(new Rect(w - 256, 68, 240, 40), "Побочные квесты")) { Quests.Close(); Show(Screen_.Quests); return; }
         var next = Progress.Next;
         string goal = next == null ? "всё открыто" : $"ещё {next.need - Progress.Stars} ★ — {next.name}";
-        if (Ui.Btn(new Rect(w / 2 - 230, 668, 460, 40), $"★ {Progress.Stars}  ·  Мои открытия  ·  {goal}", true, true)) showThings = !showThings;
+        if (Ui.Btn(new Rect(w / 2 - 316, 665, 632, 46), $"★ {Progress.Stars}  ·  Мои открытия  ·  {goal}", true, true)) showThings = !showThings;
         if (showThings)
         {
             Ui.Box(new Rect(w / 2 - 370, 120, 740, 530), Ui.Card);

@@ -1,3 +1,6 @@
+#if UNITY_WEBGL && !UNITY_EDITOR
+using PlayerPrefs = AtlasSave;
+#endif
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
@@ -40,6 +43,8 @@ public class LevelView
     public float autoMove;
     public bool autoJump, autopilot;
 
+    readonly int practiceIndex;
+    int attempts;
     int stage, fails;
     float diveIn = -1, back = -1;
     float run = -1, dive = -1, camX;
@@ -67,25 +72,28 @@ public class LevelView
 
     static string N(double v) => v.ToString("0.##", Ru);
 
-    public LevelView(Game game, Transform root, Camera cam, int s, int l)
+    public LevelView(Game game, Transform root, Camera cam, int s, int l, int exercise = -1)
     {
+        practiceIndex = exercise;
         this.game = game; this.cam = cam; this.s = s; this.l = l;
         section = Levels.All[s];
         page = Art.Group(root, "Page");
         var list = l == 2 ? section.boss : new[] { section.train[l] };
+        if (exercise >= 2) list = new[] { section.boss[exercise - 2] };
         for (int i = 0; i < list.Length; i++) stages.Add(new Stage { p = list[i], c = 9 + Spacing * i, value = list[i].start });
+        if (game.TrainLesson != null) stages[0].p = game.TrainProblem();
         float end = stages[stages.Count - 1].c + 11;
         BuildBook(end);
         Art.Box(page, new Vector3(end / 2, FloorY - 0.2f, 0.4f), new Vector3(end, 0.4f, 2.0f), Art.Ink);
         Art.Box(page, new Vector3(end / 2, FloorY + 0.01f, 0.4f), new Vector3(end, 0.03f, 2.02f), Art.Marker);
-        for (int i = 0; i < stages.Count; i++) BuildStage(stages[i], l == 2 ? i + 2 : l);
+        for (int i = 0; i < stages.Count; i++) BuildStage(stages[i], exercise >= 0 ? exercise : (l == 2 ? i + 2 : l));
         teacher = Models.Teacher(page, new Vector3(Cur.c + 7.3f, FloorY, 0.3f));
         hero = Stickman.Create(page, Art.Ink);
         hero.maxX = end;
         Progress.Equip(hero);
         hero.Place(Cur.c - 8.2f, FloorY);
         camX = Cur.c;
-        say = l == 2 ? "Большой уровень: три опыта, и управлять каждым надо по-своему." : "Прочитай задачу сверху. " + Cur.gizmo.how;
+        say = l == 2 && exercise < 0 ? "Большой уровень: три опыта, и управлять каждым надо по-своему." : "Прочитай задачу сверху. " + Cur.gizmo.how;
         Frame();
     }
 
@@ -103,7 +111,9 @@ public class LevelView
     {
         float c = st.c;
         st.sc = new Sc(Art.Group(page, "Scene", new Vector3(c, FloorY, 0.7f)));
-        st.draw = Scenes.Get(s, index)(st.sc);
+        st.draw = game.TrainLesson == null
+            ? Scenes.Get(s, index)(st.sc)
+            : Scenes.AtlasTrains(st.sc, game.TrainLesson);
         st.gizmo = Gizmo.Create(s, index, Art.Group(page, "Controls", new Vector3(c, FloorY, -0.1f)), st.p);
         st.value = st.gizmo.Start0;
         st.index = index;
@@ -137,7 +147,7 @@ public class LevelView
         float width = 3.5f, left = button ? -.75f : 0;
         Art.Box(st.tag, new Vector3(left, 0, 0), new Vector3(width + .1f, .66f, .08f), Art.Marker);
         Art.Box(st.tag, new Vector3(left, 0, -.05f), new Vector3(width, .56f, .06f), Art.Deep);
-        st.valueText = Art.Label(st.tag, new Vector3(left, 0, -.12f), "", .3f, Color.white);
+        st.valueText = Art.Label(st.tag, new Vector3(left, 0, -.12f), "", .24f, Color.white);
         Art.Label(st.tag, new Vector3(left, .52f, -.12f), st.gizmo.verb, .27f, Art.Red);
         if (button)
         {
@@ -274,6 +284,13 @@ public class LevelView
         run = -1;
         back = 1.2f;
         Cur.solved = p.Wins(Cur.value);
+        if (practiceIndex >= 0)
+        {
+            attempts++;
+            AtlasSave.Notify("trial", Cur.value, Cur.solved ? 1 : 0);
+        }
+        if (game.TrainLesson != null)
+            AtlasSave.Notify("train", Cur.value, Cur.solved ? 1 : 0);
         if (Cur.solved)
         {
             say = "Опыт удался! Дверь открыта — иди направо (D).";
@@ -344,6 +361,8 @@ public class LevelView
 
         float move = autopilot ? autoMove : (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);
         bool jump = autopilot ? autoJump : Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.W);
+        if (game.TouchMove != 0) move = game.TouchMove;
+        jump |= game.TouchJump;
         autoJump = false;
         if (Complete) { move = 0; jump = false; }
 
@@ -447,6 +466,14 @@ public class LevelView
         if (!Complete && stages[stages.Count - 1].solved && hero.pos.x > stages[stages.Count - 1].c + 9.6f)
         {
             Complete = true;
+            if (practiceIndex >= 0)
+            {
+                // An isolated stage never unlocks the whole three-stage finale.
+                if (practiceIndex < 2) game.LevelWon(s, l, !Game.Done(s, l));
+                Sfx.Fanfare();
+                AtlasSave.Notify("practiceDone", practiceIndex, attempts);
+                return;
+            }
             bool first = !Game.Done(s, l);
             if (l != 2) Sfx.Fanfare();
             game.LevelWon(s, l, first);
@@ -531,7 +558,7 @@ public class LevelView
             var p = Cur.p;
             float side = w - 290;
             Ui.Box(new Rect(14, 10, w - 28, 128), Ui.Card);
-            string where = l == 2 ? $"Большой уровень · зал {stage + 1} из {stages.Count}" : $"Задача {l + 1}";
+            string where = practiceIndex >= 0 ? "Практика" : l == 2 ? $"Большой уровень · зал {stage + 1} из {stages.Count}" : $"Задача {l + 1}";
             GUI.Label(new Rect(32, 16, side - 50, 30), $"{section.name} · {where} · «{p.title}»", Ui.Head);
             GUI.Label(new Rect(32, 46, side - 50, 46), "<b>Дано:</b> " + p.given, Ui.Text);
             GUI.Label(new Rect(32, 88, side - 50, 24), "<b>Сделай:</b> " + p.goal, Ui.Text);
@@ -575,6 +602,13 @@ public class LevelView
         {
             Ui.Box(new Rect(w / 2 - 280, 270, 560, 210), Ui.Card);
             GUI.Label(new Rect(w / 2 - 280, 290, 560, 50), "<size=34><b>Задача решена!</b></size>", Ui.Center);
+            if (practiceIndex >= 0 || game.TrainLesson != null)
+            {
+                Ui.Box(new Rect(w / 2 - 250, 345, 500, 46), Ui.Card, "Результат записан в учебник");
+                if (Ui.Btn(new Rect(w / 2 - 140, 406, 280, 48), "К разбору", true, true))
+                    AtlasSave.Notify("return");
+                return;
+            }
             GUI.Label(new Rect(w / 2 - 260, 345, 520, 40), l == 0 ? "Дальше — вторая задача." : l == 1 ? "Большой уровень открыт. Там ждёт артефакт!" : "Артефакт уже у тебя.", Ui.Center);
             if (l != 2 && Ui.Btn(new Rect(w / 2 - 250, 400, 240, 56), "Дальше", true, true)) { game.Play(s, l + 1 == 2 && !(Game.Done(s, 0) && Game.Done(s, 1)) ? 0 : l + 1); return; }
             if (Ui.Btn(new Rect(w / 2 + 10, 400, 240, 56), "К разделу")) { game.section = s; game.Show(Game.Screen_.Section); return; }

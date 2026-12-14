@@ -411,7 +411,7 @@ function lightLab(){
  ${answers?`<div class="col">${choices.join('')}</div>`:entryForm(m.unit,'Ответ','check')}
  <div id="fb" aria-live="polite"></div>
  <div class="row">${btn('Подсказка','guide3','light')}${btn('▷ Айгуль','voice:'+(16+k),'ghost')}</div>
- <div id="hint"></div><details class="theory"><summary>Открыть теорию</summary><p>${course[4]}</p><div class="equation">${m.math}</div></details>
+ <div id="hint"></div><div id="pastTrial">${Practice.savedReview()}</div><details class="theory"><summary>Открыть теорию</summary><p>${course[4]}</p><div class="equation">${m.math}</div></details>
  <div class="foot row between">${btn('‹ К карте','map','ghost')}${btn('Дальше ›','advance','ghost')}</div>`
  spread(left,right,1,ex===0?16+k:-1)
  labTime=m.x==='t, с'?Math.min(6,Math.max(2,m.limit)):3
@@ -452,8 +452,9 @@ function verify3(opt){
  }else passed3(m.why)
 }
 function passed3(why){
+ $('pastTrial').replaceChildren()
  finishMark()
- $('fb').innerHTML=note('<b>Верно!</b> '+why)+(count(topic)===5?`<div class="stamp">${ch()[2]} ✓</div>`:'')+btn(ex<4?'Следующий опыт →':'К карте','advance','hot')+' '+btn('Новый пример','extra3','ghost')
+ $('fb').innerHTML=note('<b>Верно!</b> '+why)+(count(topic)===5?`<div class="stamp">${ch()[2]} ✓</div>`:'')+Practice.invitation()+btn(ex<4?'Следующий опыт →':'К карте','advance','hot')+' '+btn('Новый пример','extra3','ghost')
 }
 
 function experiment(m){

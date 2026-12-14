@@ -53,11 +53,13 @@ function backToStart(){ r={trials:[],speed:preset().blueV,basics:true};warmup(1)
 function firstTrial(){return {...preset(),delay:0}}
 
 const app=document.getElementById('app'),dlg=document.querySelector('dialog'),$=s=>document.getElementById(s),ages=['5–6','7–8','9–10'],steps=['Наблюдение','Объяснение и теория','Практика','Работа над ошибками','Повторение','Заключение']
-const storageKey='atlas-kz-editions-3'
+const demoGrade = new URLSearchParams(location.search).get('demo')
+const demoMode = ['0','1','2'].includes(demoGrade)
+const storageKey = demoMode ? 'atlas-demo-apple-3' : 'atlas-kz-editions-3'
 let data={grade:1,audio:true,rate:1,slow:false,marks:[{},{},{}],rec:[null,null,null]},persist=true
 try{let newer=localStorage.getItem(storageKey)
 if(newer)Object.assign(data,JSON.parse(newer))
-else{let prev=JSON.parse(localStorage.getItem('phyKZ_v3')||'{}')
+else if(!demoMode){let prev=JSON.parse(localStorage.getItem('phyKZ_v3')||'{}')
 for(let key of ['grade','audio','rate','slow','rec'])if(prev[key]!==undefined)data[key]=prev[key]
 for(let j=0;j<3;j++)if(prev.marks?.[j]?.['0-0'])data.marks[j]['0-0']=true}
 }catch{}
@@ -78,11 +80,11 @@ function voice(i,force=false){
 function stop(){playing3=false;cancelAnimationFrame(frame3);cancelAnimationFrame(raf);playing=false;sound.pause()}
 function home(){
  stop();page='home';document.body.dataset.grade=g
- app.innerHTML=`<div class="home">${jacket()}<div class="menu"><div class="star">✦ &nbsp; Между строк &nbsp; ✦</div><h1>Физика в пути</h1><p><span class="courseTitle">${roles[g]} · ${ages[g]} классы</span>${["Наблюдай за движением, светом и звуком. Проверь догадку в опыте.","Измеряй силы и давление. Исследуй нагрев, цепи и зеркала.","Строй графики движения. Исследуй орбиты, волны и тепловые машины."][g]}</p><p style="margin:6px 0 8px;font-size:16px">Выбери класс</p><div class="grade">${ages.map((x,i)=>`<button aria-pressed="${i==g}" class="${i==g?'on':''}" data-go="grade:${i}">${x}</button>`).join('')}</div>${btn('Начать &nbsp; →','intro','hot')}${(total()||data.rec[g])?btn('Продолжить · '+total()+' из 40','resume','light'):''}<div class="row" style="margin-top:12px">${btn('Гайд','help','light')}${btn('Настройки','settings','light')}</div></div></div>`
+ app.innerHTML=`<div class="home">${jacket()}<div class="menu"><div class="star">✦ &nbsp; Между строк &nbsp; ✦</div><h1>Физика в пути</h1><p><span class="courseTitle">${roles[g]} · ${ages[g]} классы</span>${["Наблюдай за движением, светом и звуком. Проверь догадку в опыте.","Измеряй силы и давление. Исследуй нагрев, цепи и зеркала.","Строй графики движения. Исследуй орбиты, волны и тепловые машины."][g]}</p><p style="margin:6px 0 8px;font-size:16px">Выбери класс</p><div class="grade">${ages.map((x,i)=>`<button aria-pressed="${i==g}" class="${i==g?'on':''}" data-go="grade:${i}">${x}</button>`).join('')}</div>${btn('Начать &nbsp; →','intro','hot')}${(total()||data.rec[g])?btn('Продолжить · '+total()+' из 40','resume','light'):''}${btn('Быстрый старт · Апорт в корзину','demoApple','light demoApple')}${Workshop.launcher('hall','Игровой зал')}<div class="row" style="margin-top:12px">${btn('Гайд','help','light')}${btn('Настройки','settings','light')}</div></div></div>`
 }
 function spread(left,right,flip=1,auto=-1){
  stop();document.body.dataset.grade=g
- app.innerHTML=`<nav class="top"><div class="row">${btn('‹ Обложка','home','ghost')}<b class="brand">Между строк</b></div><div class="row">${page!='map'?btn('Карта','map','light'):''}<select id="grade" aria-label="Класс">${ages.map((x,i)=>`<option value="${i}" ${g==i?'selected':''}>${x} класс</option>`)}</select>${btn('Гайд','help','ghost')}${btn('Настройки','settings','ghost')}</div></nav><article class="book"><section class="page ${page=='intro'?'center':''}">${left}</section><section class="page right ${page=='intro'?'center':''}" id="right">${right}</section>${!data.slow&&flip?`<div class="flip ${flip==2?'open':flip<0?'rev':''}">${flip==2?jacket():''}</div>`:''}</article>`
+ app.innerHTML=`<nav class="top"><div class="row">${btn('‹ Обложка','home','ghost')}${Workshop.launcher('hall','Игровой зал')}</div><div class="row">${page!='map'?btn('Карта','map','light'):''}<select id="grade" aria-label="Класс">${ages.map((x,i)=>`<option value="${i}" ${g==i?'selected':''}>${x} класс</option>`)}</select>${btn('Гайд','help','ghost')}${btn('Настройки','settings','ghost')}</div></nav><article class="book"><section class="page ${page=='intro'?'center':''}">${left}</section><section class="page right ${page=='intro'?'center':''}" id="right">${right}</section>${!data.slow&&flip?`<div class="flip ${flip==2?'open':flip<0?'rev':''}">${flip==2?jacket():''}</div>`:''}</article>`
  const f=app.querySelector('.flip');if(f)f.onanimationend=()=>f.remove()
  if(auto>=0)voice(auto)
  if(flip)window.scrollTo(0,0)
@@ -94,7 +96,7 @@ function intro(){
 }
 function dialogPage(mode){
  let html=mode=='settings'?`<h2>Настройки</h2><label><input id="vol" type="checkbox" ${data.audio?'checked':''}> Озвучка и звуки</label><label>Темп голоса <select id="rate">${[0.9,1,1.1,1.25].map(x=>`<option value="${x}" ${data.rate==x?'selected':''}>${num(x)}×</option>`)}</select></label><label><input type="checkbox" id="slow" ${data.slow?'checked':''}> Уменьшить движение</label>${btn('▷ Проверить голос','voice:0','ghost')}<p class="muted">Сменить класс можно вверху книги. У каждого класса свои отметки.</p>`:
- `<h2>Как играть</h2><p>Начни с Алматы и нажми «Два поезда». Сначала посчитай время для одного поезда. Затем сравни два поезда с одновременным стартом. После этого подбери скорость и объясни результат.</p><p>Нажми на число и введи новое или используй кнопки «−» и «+». Enter запускает опыт или проверку ответа.</p><p>Нарисуй прогноз в «Черновике». На каждом виде можно оставить свой рисунок. В разделе «Что, если?» ползунок меняет отдельный опыт, а условие задачи остаётся прежним. Можно выбрать любую остановку. В каждой теме пять заданий. После пяти отметок получишь артефакт.</p><p>${persist?'Отметки хранятся в этом браузере.':'Отметки действуют до закрытия страницы.'}</p><details><summary>Об этом издании и местах</summary><p>Прототип игровой книги. «Два поезда» — урок из семи этапов. На остальных страницах включи «Карандаш» или «Стрелка», сделай прогноз и нажми «Пуск». Фиолетовый след останется. Можно ставить опыт на паузу, менять темп и двигать ползунок. График строится по мере прохождения опыта. Для 9–10 классов после расчёта нужно объяснить вывод. Каждый класс открывает свой набор тем. Темы подобраны по мотивам школьных программ Казахстана. Это авторский практикум, без полного охвата программы. География вдохновлена реальными местами. Декорации, числа и истории придуманы. Маршрут условный.</p><p>Рисунки созданы с помощью ImageGen. Черновая озвучка — Silero, Ксения.</p>${refs.map(([name,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`).join('')}</details>`
+ `<h2>Как играть</h2><p>В учебнике решай задачи и делай прогнозы. После решения задач с продолжением нажми кнопку «Новые условия · 3D». В игровом зале проходи уровни, собирай звёзды и открывай артефакты. Для каждого класса они сохраняются отдельно.</p><p>На этапе «Встретьтесь у флажка» можно провести заезд в 3D. Подбери скорость, дойди до двери справа и вернись к разбору в книге.</p><p>Начни с Алматы и нажми «Два поезда». Сначала посчитай время для одного поезда. Затем сравни два поезда с одновременным стартом. После этого подбери скорость и объясни результат.</p><p>Нажми на число и введи новое или используй кнопки «−» и «+». Enter запускает опыт или проверку ответа.</p><p>Нарисуй прогноз в «Черновике». На каждом виде можно оставить свой рисунок. В разделе «Что, если?» ползунок меняет отдельный опыт, а условие задачи остаётся прежним. Можно выбрать любую остановку. В каждой теме пять заданий. После пяти отметок получишь артефакт.</p><p>${persist?'Отметки хранятся в этом браузере.':'Отметки действуют до закрытия страницы.'}</p><details><summary>Об этом издании и местах</summary><p>Прототип игровой книги. «Два поезда» — урок из семи этапов. На остальных страницах включи «Карандаш» или «Стрелка», сделай прогноз и нажми «Пуск». Фиолетовый след останется. Можно ставить опыт на паузу, менять темп и двигать ползунок. График строится по мере прохождения опыта. Для 9–10 классов после расчёта нужно объяснить вывод. Каждый класс открывает свой набор тем. Темы подобраны по мотивам школьных программ Казахстана. Это авторский практикум, без полного охвата программы. География вдохновлена реальными местами. Декорации, числа и истории придуманы. Маршрут условный.</p><p>Рисунки созданы с помощью ImageGen. Черновая озвучка — Silero, Ксения.</p>${refs.map(([name,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`).join('')}</details>`
  dlg.innerHTML=html+`<div class="row nav">${btn('К книге','close','hot')}</div>`;dlg.showModal()
 }
 
@@ -114,7 +116,7 @@ ${chapters.map(([city,sub,pr,x,y,dx,dy],i)=>`<g role="button" aria-label="${city
 function mapPage(flip=1){
  page='map';const [city,sub,pr,,,,,theory,info,tasks]=ch()
  spread(`${tag(roles[g]+' · '+ages[g]+' класс')}<h2>Путешествие по Казахстану</h2>${atlas()}<div class="foot"><div class="row between"><b>${total()} из 40 опытов</b><span>${chapters.filter((_,i)=>count(i)==5).length} из 8 артефактов</span></div><progress value="${total()}" max="40"></progress><div class="row between">${btn('‹ Введение','intro','ghost')}${btn('Оглавление','contents','ghost')}</div></div>`,
- `${tag('Урок '+codeOf(topic)+' · '+sub)}<h1>${city}</h1><p>${info}</p><div>${tasks.map(([name,place],i)=>`<button class="lessonItem ${mark(topic,i)?'done':(i==0&&topic==0?'active':'')}" data-go="task:${i}"><span>${mark(topic,i)?'✓':'0'+(i+1)}</span><span><b>${name}</b><small>${place}</small></span><i>›</i></button>`).join('')}</div><div class="foot"><b>${count(topic)===5?'Получен':'Артефакт'} · ${pr}</b> &nbsp; ${count(topic)}/5<div class="row between">${btn('‹ Назад','prev','ghost')}${btn('Следующая тема ›','next','ghost')}</div></div>`,flip)
+ `${tag('Урок '+codeOf(topic)+' · '+sub)}<h1>${city}</h1><p>${info}</p><div>${tasks.map(([name,place],i)=>`<button class="lessonItem ${mark(topic,i)?'done':(i==0&&topic==0?'active':'')}" data-go="task:${i}"><span>${mark(topic,i)?'✓':'0'+(i+1)}</span><span><b>${name}</b><small>${place}</small></span><i>${Practice.badge(i)}</i></button>`).join('')}</div>${Workshop.chapterLink()}<div class="foot"><b>${count(topic)===5?'Получен':'Артефакт'} · ${pr}</b> &nbsp; ${count(topic)}/5<div class="row between">${btn('‹ Назад','prev','ghost')}${btn('Следующая тема ›','next','ghost')}</div></div>`,flip)
 }
 function contents(){
  page='contents'; const items=chapters.map(([city,sub],i)=>`<button class="lessonItem" data-go="c:${i}"><span>${codeOf(i)}</span><span><b>${sub}</b><small>${city}</small></span><i>${count(i)}/5</i></button>`)
@@ -152,12 +154,12 @@ function goStep(n,flip=1){
  if(n==2){
  right+=coach(4)+`<h2>Встретьтесь у флажка</h2><p>${['Меняй скорость синего так, чтобы ему хватило ровно двух секунд.','Красный доберётся за 2 с. Выбери скорость, при которой синий за это же время пройдёт свои 10 м.','Старт синего задержан на 1 с. Подбери скорость так, чтобы поезда одновременно встретились в точке 12 м.'][g]}</p>
  <label for="speed"><b>Скорость синего, м/с</b></label>
- <form data-submit="run" class="row stepper">${btn('−','minus')}<input id="speed" type="number" min="1" max="8" step="${g==0?1:0.5}" value="${r.speed||c.blueV}" required>${btn('+','plus')}<button class="hot" id="startTrial">Пуск ▶</button></form><p class="muted">От 1 до 8 м/с &nbsp;·&nbsp; шаг ${g==0?'1':'0,5'} м/с</p><div id="fb" aria-live="polite"></div><div id="history"></div>`
+ <form data-submit="run" class="row stepper">${btn('−','minus')}<input id="speed" type="number" min="1" max="8" step="${g==0?1:0.5}" value="${r.speed||c.blueV}" required>${btn('+','plus')}<button class="hot" id="startTrial">Пуск ▶</button></form><p class="muted">От 1 до 8 м/с &nbsp;·&nbsp; шаг ${g==0?'1':'0,5'} м/с</p><div id="fb" aria-live="polite"></div>${Workshop.launcher('trains','Пройти заезд в 3D')}<div id="history"></div>`
  }
  if(n==3){
  const bad=r.trials.find(z=>!z.win)||calc(c)
  left+=`<div class="foot">${g===2?graph({...c,blueV:bad.v}):timeline({...c,blueV:bad.v})}</div>`
- right+=coach(5)+`<h2>Где разошлись поезда?</h2><p>${comment(bad)}</p><p>Сравни этот заезд с удачным. Как объяснить результат?</p>${opt(['Нужно просто выбрать самую большую скорость.',g===2?'Нужно сравнить время старта плюс время движения для каждого.':'При общем старте нужно разделить каждый путь на свою скорость и получить одинаковое время.','Если скорости равны, поезда обязательно прибудут вместе.'])}`
+ right+=coach(5)+`<h2>Где разошлись поезда?</h2><p>${comment(bad)}</p><p>В удачном заезде синий ехал ${num(r.trials.find(z=>z.win)?.v ?? (g===0?3:5))} м/с. Почему поезда прибыли вместе?</p>${opt(['Нужно просто выбрать самую большую скорость.',g===2?'Нужно сравнить время старта плюс время движения для каждого.':'При общем старте нужно разделить каждый путь на свою скорость и получить одинаковое время.','Если скорости равны, поезда обязательно прибудут вместе.'])}`
  }
  if(n==4){
  left=tag('Алматы · Кок-Тобе')+'<h2>Новый маршрут</h2>'+cable()+`<p class="muted">Условная модель канатной дороги. Движение равномерное, длина дана вдоль троса.</p>`
@@ -258,8 +260,14 @@ function handle(e){
  const el=e.target.closest('[data-go]');if(!el||el.disabled)return
  const [cmd,i]=el.dataset.go.split(':'),n=Number(i)
  switch(cmd){
- case'tocBig':dlg.innerHTML='<h2>Содержание</h2><p>'+ages[g]+' классы</p><div class="tocBig">'+chapters.map((x,i)=>'<div><b>1.'+(i+1)+' '+x[1]+'</b><small>'+x[0]+'</small></div>').join('')+'</div>'+btn('К обложке','close','hot');dlg.showModal();break
- case'home':home();break
+ case'tocBig':dlg.innerHTML='<h2>Содержание</h2><p>'+ages[g]+' классы</p><div class="tocBig">'+chapters.map((x,i)=>'<div><b>'+codeOf(i)+' '+x[1]+'</b><small>'+x[0]+'</small></div>').join('')+'</div>'+btn('К обложке','close','hot');dlg.showModal();break
+ case'home':
+   if (demoMode) location.replace(location.pathname)
+   else home()
+   break
+ case'demoApple':
+   location.assign('?demo=' + g)
+   break
  case'grade':chooseGrade(n);break
  case'intro':intro();break
  case'voice':voice(n,true);break
@@ -289,6 +297,7 @@ function handle(e){
 }
 document.addEventListener('click',handle)
 document.addEventListener('keydown',e=>{
+ if(Workshop.isOpen())return
  if(e.target.matches('.spot,.cover.zoom')&&['Enter',' '].includes(e.key)){e.preventDefault();handle(e)}
  if(e.key==='Escape'&&!dlg.open&&page!='home'){if(page=='map'||page=='intro')home();else mapPage(-1)}
  if(page=='lesson'&&stage==2&&!dlg.open&&!playing&&e.target===document.body){

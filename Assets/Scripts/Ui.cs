@@ -27,7 +27,7 @@ public static class Ui
 
     static GUIStyle Panel(Color fill, Color edge, Color text, int size)
     {
-        var s = new GUIStyle { fontSize = size, wordWrap = true, alignment = TextAnchor.MiddleCenter, richText = true, border = new RectOffset(12, 12, 12, 12), padding = new RectOffset(10, 10, 6, 6) };
+        var s = new GUIStyle { font = Art.Font, fontSize = size, wordWrap = true, alignment = TextAnchor.MiddleCenter, richText = true, border = new RectOffset(12, 12, 12, 12), padding = new RectOffset(10, 10, 6, 6) };
         s.normal.background = Round(fill, edge);
         s.normal.textColor = text;
         return s;
@@ -35,32 +35,33 @@ public static class Ui
 
     static GUIStyle Label(int size, Color c, TextAnchor a = TextAnchor.UpperLeft, FontStyle f = FontStyle.Normal)
     {
-        var s = new GUIStyle { fontSize = size, wordWrap = true, alignment = a, richText = true, fontStyle = f };
+        var s = new GUIStyle { font = Art.Font, fontSize = size, wordWrap = true, alignment = a, richText = true, fontStyle = f };
         s.normal.textColor = c;
         return s;
     }
 
     public static void Begin(out float width)
     {
+        if (GUI.skin.font != Art.Font) GUI.skin.font = Art.Font;
         if (!ready || Card.normal.background == null)
         {
             ready = true;
             var cream = new Color(0.99f, 0.96f, 0.87f, 0.97f);
             Card = Panel(cream, Art.Ink, Art.Ink, 18);
             Dark = Panel(new Color(0.07f, 0.09f, 0.22f, 0.93f), Art.Marker, Color.white, 18);
-            Button = Panel(cream, Art.Ink, Art.Ink, 19);
+            Button = Panel(cream, Art.Ink, Art.Ink, 17);
             Button.hover.background = Round(Art.Marker, Art.Ink);
             Button.hover.textColor = Art.Ink;
             Button.fontStyle = FontStyle.Bold;
             Gold = new GUIStyle(Button);
             Gold.normal.background = Round(Art.Marker, Art.Ink);
             Gold.hover.background = Round(Color.white, Art.Red);
-            Title = Label(52, Art.Marker, TextAnchor.MiddleCenter, FontStyle.Bold);
+            Title = Label(42, Art.Marker, TextAnchor.MiddleCenter, FontStyle.Bold);
             Head = Label(22, Art.Red, TextAnchor.UpperLeft, FontStyle.Bold);
-            Text = Label(18, Art.Ink);
+            Text = Label(17, Art.Ink);
             Small = Label(15, Art.Ink);
             Center = Label(20, Art.Ink, TextAnchor.MiddleCenter);
-            White = Label(20, Color.white, TextAnchor.MiddleCenter);
+            White = Label(18, Color.white, TextAnchor.MiddleCenter);
         }
         float k = Mathf.Min(Screen.height / 720f, Screen.width / 1280f);
         GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1));
