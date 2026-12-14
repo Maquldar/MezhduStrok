@@ -1,0 +1,83 @@
+.gameLink {
+  display:flex; align-items:center; gap:12px; width:100%;
+  background:#12345c; color:#ffefcc; border:1px solid #bb9753;
+  border-radius:7px; padding:10px 16px; margin:13px 0 9px;
+  font: bold 17px/1.25 "Trebuchet MS",sans-serif;
+  text-align:left;
+}
+.gameLink span:last-child {margin-left:auto;white-space:nowrap}
+.gameIcon {color:#ffcc6b;font-size:15px}
+.gameLink:hover .gameIcon {color:#972b20}
+.home .gameLink {background:#091c3966;color:#ffdb90;border-color:#bf9959}
+.home .gameLink:hover {background:#ffdb90;color:#142f5c}
+.top .gameLink {width:auto;min-height:36px;margin:0;padding:6px 12px;font-size:15px}
+dialog#workshop {
+  width:100vw; height:100dvh; max-width:none; max-height:none; border:0;
+  margin:0; padding:0; border-radius:0; color:#fff2d4; background:#091b35;
+  overflow:hidden; overscroll-behavior:none;
+}
+#workshop[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+body:has(#workshop[open]) {overflow:hidden}
+#workshop header, #workshop footer {
+  display:flex; justify-content:space-between; align-items:center; gap:14px;
+  padding:8px max(14px,3vw); background:#102c50;
+}
+#workshop header {border-bottom:1px solid #846e4c}
+#workshop footer {border-top:1px solid #846e4c}
+#workshop header strong {margin-right:auto;font:bold 23px Georgia}
+#workshop #roomStars {color:#ffcf73;font-weight:bold}
+#workshop button {
+  color:#fff8e7; background:transparent;border:1px solid #a3b2c3;
+  font-size:16px;padding:8px 14px;white-space:nowrap
+}
+#workshop button:hover,#workshop button:active,#workshop #returnBook {
+  background:#ffd16d;color:#13294f;border-color:#fdc44f
+}
+#workshop [hidden] {display:none!important}
+#workshop .gameArea {position:relative;display:grid;place-items:center;min-height:0;container-type:size}
+.stage16 {position:absolute;width:min(100cqw,177.77778cqh);aspect-ratio:16/9}
+.stage16 iframe {display:block;border:none;width:100%;height:100%}
+#loadingPanel {
+  position:absolute;inset:0;background:radial-gradient(ellipse at center,#204671,#091b35 76%);
+  display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px
+}
+#loadingPanel h2 {font-weight:normal}
+#loadingPanel p {margin-top:12px}
+#loadingPanel progress {width:min(60vw,380px);accent-color:#fdbf42}
+.loadingMark {font-size:50px;color:#ffce65}
+#walkKeys {display:flex;gap:7px}
+#walkKeys button {touch-action:none;user-select:none;min-width:54px}
+#roomTip {text-align:center;line-height:1.2;font-size:15px}
+@media(max-width:880px){
+ .top .gameLink {font-size:14px;gap:6px;padding:6px 9px}
+ #roomTip {font-size:13px}
+ #workshop header strong {font-size:18px}
+}
+@media(max-width:660px),(max-height:530px){
+ #workshop header,#workshop footer{gap:5px;padding:4px 7px}
+ #workshop button {font-size:13px;min-height:32px;padding:5px 9px}
+ #workshop header strong{display:none}
+ #roomStars{font-size:13px}
+ #roomTip{font-size:12px}
+ #walkKeys button{min-width:38px}
+ #workshop .loadingMark{font-size:25px}
+}
+@media(max-width:660px) and (orientation:portrait){
+ #workshop footer{flex-wrap:wrap;justify-content:center}
+ #roomTip{order:-1;width:100%;margin-bottom:8px}
+ #workshop .gameArea:before{content:'Поверни экран для игры';position:absolute;top:8%;color:#f4c277}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #roomTip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+
+
+.home .menu .demoApple {
+  width:100%;
+  margin:6px 0 0;
+  background:#ffefc9;
+  color:#12345c;
+  border-color:#f3c359;
+  font-size:17px;
+}
+.home .menu .demoApple:hover {background:#ffce68}

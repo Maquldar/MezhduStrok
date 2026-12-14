@@ -23,8 +23,16 @@ public static partial class Scenes
     static float Lerp(float a, float b, float k) => Mathf.LerpUnclamped(a, b, k);
 
     // ================= КИНЕМАТИКА =================
-    static Action<double, float> Trains(Sc s)
+    static Action<double, float> Trains(Sc s) => AtlasTrains(s, null);
+
+    public static Action<double, float> AtlasTrains(Sc s, Game.AtlasRequest lesson)
     {
+        int redDistance = lesson?.redD ?? 6;
+        int blueDistance = lesson?.blueD ?? 10;
+        int redSpeed = lesson?.redV ?? 3;
+        int wait = lesson?.delay ?? 0;
+        float scale = 5.1f / Mathf.Max(redDistance, blueDistance);
+        float redTime = (float)redDistance / redSpeed;
         s.Box(0, .06f, 13, .12f, Art.Wood);
         s.Flag(0);
         Transform Train(Color c, float x)
@@ -34,14 +42,19 @@ public static partial class Scenes
             s.Box(.35f, .75f, .5f, .35f, Ice, g, -.28f, .02f);
             return g;
         }
-        var red = Train(Art.Red, -4.2f);
-        var blue = Train(Art.Ink, 6);
-        s.Text(-4.2f, 2.3f, "6 м, 3 м/с", .3f, Art.Red);
-        s.Text(4.6f, 2.3f, "10 м", .3f, Art.Ink);
+        float redX = -redDistance * scale - 0.92f;
+        float blueX = blueDistance * scale + 0.92f;
+        var red = Train(Art.Red, redX);
+        var blue = Train(Art.Ink, blueX);
+        blue.localScale = new Vector3(-1, 1, 1);
+        s.Text(redX, 2.3f, $"{redDistance} м, {redSpeed} м/с", .3f, Art.Red);
+        s.Text(4.8f, 2.3f, $"{blueDistance} м", .3f, Art.Ink);
         return (v, k) =>
         {
-            Move(red, -4.2f + k * 4.2f - .2f * k, .1f);
-            Move(blue, 6 - k * 2 * F(v) * .6f + .2f * k, .1f);
+            float time = k * redTime;
+            float blueTravel = Mathf.Min(blueDistance, Mathf.Max(0, time - wait) * F(v));
+            Move(red, redX + time * redSpeed * scale, .1f);
+            Move(blue, blueX - blueTravel * scale, .1f);
         };
     }
 

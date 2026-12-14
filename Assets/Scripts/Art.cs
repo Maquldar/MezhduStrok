@@ -7,7 +7,15 @@ public static class Art
     static Material baseMat;
     static Font font;
     static readonly Dictionary<Color, Material> mats = new Dictionary<Color, Material>();
-    public static Font Font => font != null ? font : (font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+    public static Font Font
+    {
+        get
+        {
+            if (font == null)
+                font = Resources.Load<Font>("DejaVuSans") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            return font;
+        }
+    }
 
     public static readonly Color Paper = new Color(0.96f, 0.92f, 0.80f);
     public static readonly Color Ink = new Color(0.12f, 0.17f, 0.36f);
